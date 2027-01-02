@@ -722,6 +722,544 @@ final class HC_Operations_Console {
      * profile metrics by changing a path ID. Only the requested agent row is
      * returned; the complete staff snapshot is never exposed to the browser.
      */
+
+    /**
+     * Render a date-filtered performance dashboard for one authorised agent.
+     *
+     * Attribution is event-based: handled work requires a retained public
+     * agent reply; HCK resolution requires a status_changed audit row by the
+     * acting agent. Current assignment/workload is reported separately.
+     */
+    public static function render_agent_performance_dashboard($agent_id = 0, $base_url = '') {
+        global $wpdb;
+        $viewer_id = get_current_user_id();
+        $viewer = wp_get_current_user();
+        $agent_id = absint($agent_id);
+        $is_admin = current_user_can('manage_options');
+        $is_manager = $viewer && in_array('hc_support_manager', (array) $viewer->roles, true);
+
+        if (!$agent_id && !$is_admin && !$is_manager) $agent_id = $viewer_id;
+        if (!$agent_id && $is_manager) {
+            echo '<div class="hcp-notice hcp-notice-error">Choose an agent profile to view performance.</div>';
+            return;
+        }
+        $agent_user = $agent_id ? get_userdata($agent_id) : false;
+        if (!$agent_user) {
+            echo '<div class="hcp-notice hcp-notice-error">The selected agent account is unavailable.</div>';
+            return;
+        }
+
+        $is_self = $agent_id === $viewer_id;
+        if (!$is_admin && !$is_self) {
+            if (!$is_manager || !class_exists('HC_Agent_Team_Management')) {
+                echo '<div class="hcp-notice hcp-notice-error">You can only view your own performance.</div>';
+                return;
+            }
+            $team = HC_Agent_Team_Management::agents_for_manager($viewer_id);
+            $team_ids = array_values(array_unique(array_filter(array_map(static function($user) {
+                return is_object($user) ? absint($user->ID ?? 0) : 0;
+            }, (array) $team))));
+            if (!in_array($agent_id, $team_ids, true)) {
+                echo '<div class="hcp-notice hcp-notice-error">This agent is outside your manager team.</div>';
+                return;
+            }
+        } elseif (!$is_admin && $is_self) {
+            $has_agent_access = in_array('hc_support_agent', (array) $viewer->roles, true)
+                || (class_exists('HC_Agent_Portal') && HC_Agent_Portal::user_has_helpcenter_access($viewer_id, false))
+                || (function_exists('hck_user_is_agent') && hck_user_is_agent($viewer_id));
+            if (!$has_agent_access) {
+                echo '<div class="hcp-notice hcp-notice-error">An authorised support-agent account is required.</div>';
+                return;
+            }
+        }
+
+        if ($base_url === '') {
+            $base_url = $is_self
+                ? home_url('/support-agent/')
+                : home_url('/control-panel/agent-directory/' . $agent_id . '/');
+        }
+
+        $timezone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+        $today = new DateTimeImmutable(wp_date('Y-m-d'), $timezone);
+        $period = isset($_GET['ap_period']) && !is_array($_GET['ap_period'])
+            ? sanitize_key(wp_unslash($_GET['ap_period']))
+            : 'month';
+        if (!in_array($period, array('today', 'week', 'month', 'day', 'custom'), true)) $period = 'month';
+
+        $start_date = $today->modify('first day of this month')->format('Y-m-d');
+        $end_date = $today->format('Y-m-d');
+        $notice = '';
+        $raw_start = isset($_GET['ap_start_date']) && !is_array($_GET['ap_start_date'])
+            ? sanitize_text_field(wp_unslash($_GET['ap_start_date'])) : '';
+        $raw_end = isset($_GET['ap_end_date']) && !is_array($_GET['ap_end_date'])
+            ? sanitize_text_field(wp_unslash($_GET['ap_end_date'])) : '';
+
+        if ($period === 'today') {
+            $start_date = $end_date;
+        } elseif ($period === 'week') {
+            $start_date = $today->modify('monday this week')->format('Y-m-d');
+        } elseif ($period === 'day' || $period === 'custom') {
+            $input_start = $period === 'day' ? ($raw_start ?: $today->format('Y-m-d')) : $raw_start;
+            $input_end = $period === 'day' ? $input_start : $raw_end;
+            $parsed_start = DateTimeImmutable::createFromFormat('!Y-m-d', $input_start, $timezone);
+            $parsed_end = DateTimeImmutable::createFromFormat('!Y-m-d', $input_end, $timezone);
+            $valid_start = $parsed_start && $parsed_start->format('Y-m-d') === $input_start;
+            $valid_end = $parsed_end && $parsed_end->format('Y-m-d') === $input_end;
+            if ($valid_start && $valid_end && $parsed_start <= $parsed_end && $parsed_start->diff($parsed_end)->days <= 365) {
+                $start_date = $parsed_start->format('Y-m-d');
+                $end_date = ($parsed_end > $today ? $today : $parsed_end)->format('Y-m-d');
+                if ($start_date > $end_date) {
+                    $period = 'month';
+                    $start_date = $today->modify('first day of this month')->format('Y-m-d');
+                    $end_date = $today->format('Y-m-d');
+                    $notice = 'The selected date is in the future. Showing this month instead.';
+                }
+            } else {
+                $period = 'month';
+                $start_date = $today->modify('first day of this month')->format('Y-m-d');
+                $end_date = $today->format('Y-m-d');
+                $notice = 'Choose a valid date or a range of no more than 366 days.';
+            }
+        }
+
+        $start_at = $start_date . ' 00:00:00';
+        $end_at = (new DateTimeImmutable($end_date . ' 00:00:00', $timezone))->modify('+1 day')->format('Y-m-d H:i:s');
+        $days = array();
+        $cursor = new DateTimeImmutable($start_date . ' 00:00:00', $timezone);
+        $end_exclusive = new DateTimeImmutable($end_date . ' 00:00:00', $timezone);
+        $end_exclusive = $end_exclusive->modify('+1 day');
+        while ($cursor < $end_exclusive) {
+            $day_key = $cursor->format('Y-m-d');
+            $days[$day_key] = array(
+                'handled' => array('helpcenter' => 0, 'hck' => 0),
+                'resolved' => array('helpcenter' => 0, 'hck' => 0),
+            );
+            $cursor = $cursor->modify('+1 day');
+        }
+
+        $metrics = array(
+            'handled' => array('helpcenter' => 0, 'hck' => 0),
+            'resolved' => array('helpcenter' => 0, 'hck' => 0),
+            'followups' => null,
+            'overdue_hck' => null,
+            'avg_response' => array('helpcenter' => null, 'hck' => null),
+            'avg_resolution' => array('helpcenter' => null, 'hck' => null),
+            'current' => array('helpcenter' => null, 'hck' => null),
+            'capacity' => array('helpcenter' => null, 'hck' => null),
+        );
+        $activity = array();
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        $hc_messages = $wpdb->prefix . 'hc_ai_escalation_messages';
+        $hck_table = $wpdb->prefix . 'hck_tickets';
+        $hck_messages = $wpdb->prefix . 'hck_ticket_messages';
+        $hck_logs = $wpdb->prefix . 'hck_ticket_logs';
+
+        if (self::table_exists($hc_table) && self::table_exists($hc_messages)) {
+            $args = array($agent_id, $start_at, $end_at);
+            $wpdb->last_error = '';
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT DATE(created_at) AS bucket,COUNT(DISTINCT ticket_id) AS total
+                 FROM {$hc_messages}
+                 WHERE sender_user_id=%d AND sender_type='agent' AND created_at>=%s AND created_at<%s
+                 GROUP BY DATE(created_at)",
+                $args
+            ), ARRAY_A);
+            if (empty($wpdb->last_error) && is_array($rows)) {
+                foreach ($rows as $row) {
+                    $key = (string) ($row['bucket'] ?? '');
+                    if (isset($days[$key])) $days[$key]['handled']['helpcenter'] = max(0, (int) $row['total']);
+                }
+            }
+            $metrics['handled']['helpcenter'] = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(DISTINCT ticket_id) FROM {$hc_messages}
+                 WHERE sender_user_id=%d AND sender_type='agent' AND created_at>=%s AND created_at<%s",
+                $args
+            ));
+            $metrics['resolved']['helpcenter'] = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(DISTINCT id) FROM {$hc_table}
+                 WHERE closed_by_agent_id=%d AND status='closed' AND closed_at>=%s AND closed_at<%s",
+                $args
+            ));
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT DATE(closed_at) AS bucket,COUNT(DISTINCT id) AS total
+                 FROM {$hc_table}
+                 WHERE closed_by_agent_id=%d AND status='closed' AND closed_at>=%s AND closed_at<%s
+                 GROUP BY DATE(closed_at)",
+                $args
+            ), ARRAY_A);
+            foreach ((array) $rows as $row) {
+                $key = (string) ($row['bucket'] ?? '');
+                if (isset($days[$key])) $days[$key]['resolved']['helpcenter'] = max(0, (int) $row['total']);
+            }
+
+            $hc_response = $wpdb->get_var($wpdb->prepare(
+                "SELECT AVG(TIMESTAMPDIFF(SECOND,t.created_at,first_reply.first_reply_at))/60
+                 FROM {$hc_table} t
+                 INNER JOIN (
+                    SELECT ticket_id,MIN(created_at) AS first_reply_at
+                    FROM {$hc_messages}
+                    WHERE sender_user_id=%d AND sender_type='agent'
+                    GROUP BY ticket_id
+                 ) first_reply ON first_reply.ticket_id=t.id
+                 WHERE t.created_at>=%s AND t.created_at<%s
+                   AND first_reply.first_reply_at>=t.created_at",
+                array($agent_id, $start_at, $end_at)
+            ));
+            $metrics['avg_response']['helpcenter'] = is_numeric($hc_response) ? (float) $hc_response : null;
+            $hc_resolution = $wpdb->get_var($wpdb->prepare(
+                "SELECT AVG(TIMESTAMPDIFF(SECOND,created_at,closed_at))/60
+                 FROM {$hc_table}
+                 WHERE closed_by_agent_id=%d AND status='closed' AND closed_at>=%s AND closed_at<%s
+                   AND closed_at>=created_at",
+                $args
+            ));
+            $metrics['avg_resolution']['helpcenter'] = is_numeric($hc_resolution) ? (float) $hc_resolution : null;
+
+            $recent = $wpdb->get_results($wpdb->prepare(
+                "SELECT m.ticket_id,m.created_at,t.ai_title,t.issue,t.visitor_name,t.status
+                 FROM {$hc_messages} m INNER JOIN {$hc_table} t ON t.id=m.ticket_id
+                 WHERE m.sender_user_id=%d AND m.sender_type='agent' AND m.created_at>=%s AND m.created_at<%s
+                 ORDER BY m.created_at DESC,m.id DESC LIMIT 20",
+                $args
+            ), ARRAY_A);
+            foreach ((array) $recent as $row) {
+                $ticket_id = absint($row['ticket_id'] ?? 0);
+                if (!$ticket_id) continue;
+                $activity[] = array(
+                    'product' => 'HelpCenter',
+                    'number' => 'HC-' . $ticket_id,
+                    'subject' => (string) (($row['ai_title'] ?? '') ?: ($row['issue'] ?? 'Support conversation')),
+                    'customer' => (string) (($row['visitor_name'] ?? '') ?: 'Visitor'),
+                    'status' => (string) ($row['status'] ?? ''),
+                    'created_at' => (string) ($row['created_at'] ?? ''),
+                    'url' => home_url('/support-agent/ticket/' . $ticket_id . '/'),
+                );
+            }
+        }
+
+        if (self::table_exists($hck_table)) {
+            $owner_sql = 'COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))';
+            $hck_owner_args = array($agent_id, $start_at, $end_at);
+            if (self::table_exists($hck_messages)) {
+                $wpdb->last_error = '';
+                $rows = $wpdb->get_results($wpdb->prepare(
+                    "SELECT DATE(created_at) AS bucket,COUNT(DISTINCT ticket_id) AS total
+                     FROM {$hck_messages}
+                     WHERE user_id=%d AND is_admin=1 AND is_internal=0 AND is_system=0
+                       AND created_at>=%s AND created_at<%s
+                     GROUP BY DATE(created_at)",
+                    $hck_owner_args
+                ), ARRAY_A);
+                if (empty($wpdb->last_error) && is_array($rows)) {
+                    foreach ($rows as $row) {
+                        $key = (string) ($row['bucket'] ?? '');
+                        if (isset($days[$key])) $days[$key]['handled']['hck'] = max(0, (int) $row['total']);
+                    }
+                }
+                $metrics['handled']['hck'] = (int) $wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(DISTINCT ticket_id) FROM {$hck_messages}
+                     WHERE user_id=%d AND is_admin=1 AND is_internal=0 AND is_system=0
+                       AND created_at>=%s AND created_at<%s",
+                    $hck_owner_args
+                ));
+
+                $hck_response = $wpdb->get_var($wpdb->prepare(
+                    "SELECT AVG(TIMESTAMPDIFF(SECOND,t.created_at,first_reply.first_reply_at))/60
+                     FROM {$hck_table} t
+                     INNER JOIN (
+                        SELECT ticket_id,MIN(created_at) AS first_reply_at
+                        FROM {$hck_messages}
+                        WHERE user_id=%d AND is_admin=1 AND is_internal=0 AND is_system=0
+                        GROUP BY ticket_id
+                     ) first_reply ON first_reply.ticket_id=t.id
+                     WHERE t.created_at>=%s AND t.created_at<%s
+                       AND first_reply.first_reply_at>=t.created_at
+                       AND (t.merged_into IS NULL OR t.merged_into=0)",
+                    array($agent_id, $start_at, $end_at)
+                ));
+                $metrics['avg_response']['hck'] = is_numeric($hck_response) ? (float) $hck_response : null;
+
+                $recent = $wpdb->get_results($wpdb->prepare(
+                    "SELECT m.ticket_id,m.created_at,t.ticket_number,t.subject,t.customer_name,t.status
+                     FROM {$hck_messages} m INNER JOIN {$hck_table} t ON t.id=m.ticket_id
+                     WHERE m.user_id=%d AND m.is_admin=1 AND m.is_internal=0 AND m.is_system=0
+                       AND m.created_at>=%s AND m.created_at<%s
+                       AND (t.merged_into IS NULL OR t.merged_into=0)
+                     ORDER BY m.created_at DESC,m.id DESC LIMIT 20",
+                    $hck_owner_args
+                ), ARRAY_A);
+                foreach ((array) $recent as $row) {
+                    $ticket_id = absint($row['ticket_id'] ?? 0);
+                    if (!$ticket_id) continue;
+                    $activity[] = array(
+                        'product' => 'HCK Ticket',
+                        'number' => (string) (($row['ticket_number'] ?? '') ?: ('HCK-' . $ticket_id)),
+                        'subject' => (string) (($row['subject'] ?? '') ?: 'Support ticket'),
+                        'customer' => (string) (($row['customer_name'] ?? '') ?: 'Customer'),
+                        'status' => (string) ($row['status'] ?? ''),
+                        'created_at' => (string) ($row['created_at'] ?? ''),
+                        'url' => function_exists('hck_admin_url') ? hck_admin_url('view/' . $ticket_id . '/') : home_url('/ticket/agent/?ticket=' . $ticket_id),
+                    );
+                }
+            }
+
+            if (self::table_exists($hck_logs)) {
+                $resolved_like = '%-> resolved%';
+                $closed_like = '%-> closed%';
+                $rows = $wpdb->get_results($wpdb->prepare(
+                    "SELECT DATE(created_at) AS bucket,COUNT(DISTINCT ticket_id) AS total
+                     FROM {$hck_logs}
+                     WHERE user_id=%d AND action='status_changed'
+                       AND (details LIKE %s OR details LIKE %s)
+                       AND created_at>=%s AND created_at<%s
+                     GROUP BY DATE(created_at)",
+                    array($agent_id, $resolved_like, $closed_like, $start_at, $end_at)
+                ), ARRAY_A);
+                foreach ((array) $rows as $row) {
+                    $key = (string) ($row['bucket'] ?? '');
+                    if (isset($days[$key])) $days[$key]['resolved']['hck'] = max(0, (int) $row['total']);
+                }
+                $metrics['resolved']['hck'] = (int) $wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(DISTINCT ticket_id) FROM {$hck_logs}
+                     WHERE user_id=%d AND action='status_changed'
+                       AND (details LIKE %s OR details LIKE %s)
+                       AND created_at>=%s AND created_at<%s",
+                    array($agent_id, $resolved_like, $closed_like, $start_at, $end_at)
+                ));
+                $hck_resolution = $wpdb->get_var($wpdb->prepare(
+                    "SELECT AVG(TIMESTAMPDIFF(SECOND,t.created_at,events.resolved_at))/60
+                     FROM {$hck_table} t
+                     INNER JOIN (
+                        SELECT ticket_id,MIN(created_at) AS resolved_at
+                        FROM {$hck_logs}
+                        WHERE user_id=%d AND action='status_changed'
+                          AND (details LIKE %s OR details LIKE %s)
+                          AND created_at>=%s AND created_at<%s
+                        GROUP BY ticket_id
+                     ) events ON events.ticket_id=t.id
+                     WHERE events.resolved_at>=t.created_at
+                       AND (t.merged_into IS NULL OR t.merged_into=0)",
+                    array($agent_id, $resolved_like, $closed_like, $start_at, $end_at)
+                ));
+                $metrics['avg_resolution']['hck'] = is_numeric($hck_resolution) ? (float) $hck_resolution : null;
+            }
+        }
+
+        // Current assignment and capacity values are independent snapshots,
+        // deliberately not plotted as if historical workload samples existed.
+        foreach (array(
+            'helpcenter' => array('hck_get_agent_helpcenter_workload_count', 'hck_get_agent_helpcenter_capacity'),
+            'hck' => array('hck_get_agent_ticket_workload_count', 'hck_get_agent_ticket_capacity'),
+        ) as $product => $functions) {
+            if (!function_exists($functions[0]) || !function_exists($functions[1])) continue;
+            try {
+                $load = call_user_func($functions[0], $agent_id);
+                $capacity = call_user_func($functions[1], $agent_id);
+                if (is_numeric($load) && (float) $load >= 0 && (float) $load < PHP_INT_MAX
+                    && is_numeric($capacity) && (int) $capacity >= 1 && (int) $capacity <= 500) {
+                    $metrics['current'][$product] = (int) $load;
+                    $metrics['capacity'][$product] = (int) $capacity;
+                }
+            } catch (Throwable $error) {
+                error_log('[HelpCenter Agent Performance] Could not verify ' . $product . ' workload: ' . $error->getMessage());
+            }
+        }
+
+        if (self::table_exists($hck_table) && self::table_exists($wpdb->prefix . 'hck_hc_links')) {
+            $links = $wpdb->prefix . 'hck_hc_links';
+            $metrics['followups'] = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*)
+                 FROM {$links} l INNER JOIN {$hck_table} t ON t.id=l.hck_ticket_id
+                 WHERE {$owner_sql}=%d AND t.created_at>=%s AND t.created_at<%s
+                   AND (t.merged_into IS NULL OR t.merged_into=0)",
+                $hck_owner_args
+            ));
+        }
+
+        if (self::table_exists($hck_table)) {
+            $now = current_time('mysql');
+            $metrics['overdue_hck'] = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$hck_table} t
+                 WHERE {$owner_sql}=%d AND (t.merged_into IS NULL OR t.merged_into=0)
+                   AND t.status IN ('open','in_progress','awaiting_reply')
+                   AND ((t.sla_first_responded_at IS NULL AND t.sla_first_response_due_at IS NOT NULL AND t.sla_first_response_due_at<%s)
+                     OR (t.sla_resolution_due_at IS NOT NULL AND t.sla_resolution_due_at<%s))",
+                array($agent_id, $now, $now)
+            ));
+        }
+
+        usort($activity, static function($a, $b) {
+            return strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? ''));
+        });
+        $activity = array_slice($activity, 0, 12);
+
+        $range_label = wp_date(get_option('date_format') ?: 'M j, Y', (new DateTimeImmutable($start_date, $timezone))->getTimestamp())
+            . ' – ' . wp_date(get_option('date_format') ?: 'M j, Y', (new DateTimeImmutable($end_date, $timezone))->getTimestamp());
+        $format_minutes = static function($value) {
+            if ($value === null || !is_numeric($value)) return 'Not recorded';
+            $minutes = max(0, (float) $value);
+            if ($minutes < 60) return number_format_i18n($minutes, 1) . ' min';
+            $hours = (int) floor($minutes / 60);
+            return $hours . 'h ' . (int) round($minutes % 60) . 'm';
+        };
+        $sum_metric = static function($values) {
+            return number_format_i18n((int) ($values['helpcenter'] ?? 0) + (int) ($values['hck'] ?? 0));
+        };
+        $max_handled = 0;
+        $max_resolved = 0;
+        foreach ($days as $counts) {
+            $max_handled = max($max_handled, (int) $counts['handled']['helpcenter'], (int) $counts['handled']['hck']);
+            $max_resolved = max($max_resolved, (int) $counts['resolved']['helpcenter'], (int) $counts['resolved']['hck']);
+        }
+        ?>
+        <style id="hc-agent-performance-dashboard-styles">
+        .hc-agent-performance-dashboard{margin:16px 0 20px;padding:17px;border:1px solid #e6eaf1;border-radius:14px;background:#fff;box-shadow:0 8px 28px rgba(28,39,64,.045);color:#1d2940}
+        .hc-ap-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:13px}
+        .hc-ap-heading h2{margin:0;font-size:15px;font-weight:800;letter-spacing:-.025em}
+        .hc-ap-heading p{margin:5px 0 0;color:#77839a;font-size:9px;line-height:1.55}
+        .hc-ap-filter{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;margin:0 0 13px;padding:11px;border:1px solid #edf0f5;border-radius:10px;background:#fafbfe}
+        .hc-ap-filter label{display:grid;gap:4px;color:#758198;font-size:8px;font-weight:750}
+        .hc-ap-filter select,.hc-ap-filter input{height:33px;min-width:112px;padding:0 8px;border:1px solid #e0e5ee;border-radius:8px;background:#fff;color:#26334a;font:inherit;font-size:9px}
+        .hc-ap-filter button{height:33px;padding:0 13px;border:0;border-radius:8px;background:#5c50cf;color:#fff;font-size:9px;font-weight:750;cursor:pointer}
+        .hc-ap-notice{margin:0 0 10px;color:#936522;font-size:9px}
+        .hc-ap-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:12px}
+        .hc-ap-kpi{min-width:0;padding:11px;border:1px solid #edf0f5;border-radius:10px;background:#fff}
+        .hc-ap-kpi span{display:block;color:#78849a;font-size:8px;font-weight:750}
+        .hc-ap-kpi strong{display:block;margin:6px 0 3px;color:#27344a;font-size:20px;font-weight:850;letter-spacing:-.035em}
+        .hc-ap-kpi small{display:block;color:#9aa4b4;font-size:8px;line-height:1.45}
+        .hc-ap-kpi-split{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:#59667e;font-size:8px}
+        .hc-ap-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 11px}
+        .hc-ap-chart{min-width:0;padding:13px;border:1px solid #edf0f5;border-radius:10px;background:#fff}
+        .hc-ap-chart h3{margin:0 0 5px;font-size:10px}
+        .hc-ap-chart p{margin:0;color:#8d98aa;font-size:8px}
+        .hc-ap-legend{display:flex;gap:12px;margin:10px 0 6px;color:#7f8ba0;font-size:8px}
+        .hc-ap-legend span{display:inline-flex;align-items:center;gap:5px}
+        .hc-ap-legend i{width:7px;height:7px;border-radius:2px;display:inline-block}
+        .hc-ap-hc{background:#6a5bd2}.hc-ap-hck{background:#249f86}
+        .hc-ap-bars{display:flex;align-items:flex-end;gap:3px;min-height:112px;overflow-x:auto;padding-top:5px;border-bottom:1px solid #edf0f4}
+        .hc-ap-day{flex:1 0 9px;min-width:9px;display:flex;flex-direction:column;justify-content:flex-end;min-height:104px}
+        .hc-ap-columns{height:85px;display:flex;align-items:flex-end;justify-content:center;gap:1px}
+        .hc-ap-bar{width:4px;min-height:0;border-radius:3px 3px 0 0;display:block}
+        .hc-ap-day small{height:15px;padding-top:3px;text-align:center;color:#99a3b2;font-size:6px;white-space:nowrap}
+        .hc-ap-time-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 11px}
+        .hc-ap-time-card{padding:12px;border:1px solid #edf0f5;border-radius:10px;background:#fff}
+        .hc-ap-time-card h3{margin:0 0 8px;font-size:10px}
+        .hc-ap-time-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #f0f2f6;font-size:8px;color:#8691a4}
+        .hc-ap-time-row strong{color:#344158;font-size:9px}
+        .hc-ap-workload{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 11px}
+        .hc-ap-load-card{padding:12px;border:1px solid #edf0f5;border-radius:10px;background:#fff}
+        .hc-ap-load-head{display:flex;justify-content:space-between;gap:10px;font-size:9px;font-weight:750}
+        .hc-ap-load-head strong{color:#35425a}
+        .hc-ap-load-head span{color:#7f8ba0}
+        .hc-ap-load-track{height:8px;margin-top:9px;overflow:hidden;border-radius:99px;background:#edf0f6}
+        .hc-ap-load-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#8779e5,#5c50cf)}
+        .hc-ap-activity{margin-top:4px;border:1px solid #edf0f5;border-radius:10px;overflow:hidden}
+        .hc-ap-activity-head{padding:11px 12px;border-bottom:1px solid #edf0f5}
+        .hc-ap-activity-head h3{margin:0;font-size:10px}
+        .hc-ap-activity-list{display:grid}
+        .hc-ap-activity-row{display:grid;grid-template-columns:80px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid #f0f2f6;color:inherit;text-decoration:none}
+        .hc-ap-activity-row:first-child{border-top:0}
+        .hc-ap-activity-row:hover{background:#fafbfe}
+        .hc-ap-activity-product{color:#78849a;font-size:7px;font-weight:800;letter-spacing:.06em}
+        .hc-ap-activity-copy{display:grid;gap:3px;min-width:0}
+        .hc-ap-activity-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#344158;font-size:9px}
+        .hc-ap-activity-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8f9aad;font-size:8px}
+        .hc-ap-activity-time{color:#98a2b1;font-size:7px;white-space:nowrap}
+        .hc-ap-empty{padding:13px;color:#8f9aad;font-size:9px}
+        .hc-ap-footnote{margin:10px 0 0;color:#97a1b1;font-size:8px;line-height:1.55}
+        @media(max-width:800px){.hc-ap-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.hc-ap-charts{grid-template-columns:1fr}}
+        @media(max-width:560px){.hc-agent-performance-dashboard{padding:11px}.hc-ap-heading{flex-direction:column}.hc-ap-filter{display:grid;grid-template-columns:1fr 1fr}.hc-ap-filter label:first-child{grid-column:1/-1}.hc-ap-filter select,.hc-ap-filter input,.hc-ap-filter button{width:100%;min-width:0}.hc-ap-time-grid,.hc-ap-workload{grid-template-columns:1fr}.hc-ap-activity-row{grid-template-columns:62px minmax(0,1fr);gap:7px}.hc-ap-activity-time{grid-column:2}.hc-ap-activity-product{font-size:6px}}
+        </style>
+        <section class="hc-agent-performance-dashboard" aria-labelledby="hc-ap-title">
+            <div class="hc-ap-heading">
+                <div><span class="hcp-kicker">AGENT PERFORMANCE</span><h2 id="hc-ap-title"><?php echo esc_html($is_self ? 'My performance overview' : ($agent_user->display_name ?: $agent_user->user_login) . ' · Performance'); ?></h2><p>Handled work is based on retained public replies. Resolutions are attributed using explicit close or status-change events.</p></div>
+                <span class="hc-profile-metric-state"><?php echo esc_html($range_label); ?></span>
+            </div>
+            <form method="get" action="<?php echo esc_url($base_url); ?>" class="hc-ap-filter">
+                <label><span>Period</span><select name="ap_period">
+                    <option value="today" <?php selected($period, 'today'); ?>>Today</option>
+                    <option value="week" <?php selected($period, 'week'); ?>>This week</option>
+                    <option value="month" <?php selected($period, 'month'); ?>>This month</option>
+                    <option value="day" <?php selected($period, 'day'); ?>>Single day</option>
+                    <option value="custom" <?php selected($period, 'custom'); ?>>Custom range</option>
+                </select></label>
+                <label><span>From / day</span><input type="date" name="ap_start_date" value="<?php echo esc_attr($start_date); ?>"></label>
+                <label><span>To</span><input type="date" name="ap_end_date" value="<?php echo esc_attr($end_date); ?>"></label>
+                <button type="submit">Apply</button>
+            </form>
+            <?php if ($notice !== ''): ?><p class="hc-ap-notice" role="status"><?php echo esc_html($notice); ?></p><?php endif; ?>
+            <div class="hc-ap-kpis">
+                <article class="hc-ap-kpi"><span>Tickets handled · selected period</span><strong><?php echo $sum_metric($metrics['handled']); ?></strong><small>HC <?php echo number_format_i18n($metrics['handled']['helpcenter']); ?> · HCK <?php echo number_format_i18n($metrics['handled']['hck']); ?></small></article>
+                <article class="hc-ap-kpi"><span>Tickets resolved · selected period</span><strong><?php echo $sum_metric($metrics['resolved']); ?></strong><small>HC <?php echo number_format_i18n($metrics['resolved']['helpcenter']); ?> · HCK <?php echo number_format_i18n($metrics['resolved']['hck']); ?></small></article>
+                <article class="hc-ap-kpi"><span>Follow-up tickets</span><strong><?php echo $metrics['followups'] === null ? '—' : number_format_i18n($metrics['followups']); ?></strong><small>Linked HCK follow-ups created in period, grouped by current owner</small></article>
+                <article class="hc-ap-kpi"><span>Overdue tickets · HCK</span><strong><?php echo $metrics['overdue_hck'] === null ? '—' : number_format_i18n($metrics['overdue_hck']); ?></strong><small>Current open tickets with a breached first response or resolution target</small></article>
+            </div>
+            <div class="hc-ap-charts">
+                <?php foreach (array('handled' => array('Tickets handled','Distinct tickets with a public reply by this agent'), 'resolved' => array('Tickets resolved','HC close timestamps and HCK status-change audit events')) as $metric_key => $meta): 
+                    $maximum = $metric_key === 'handled' ? $max_handled : $max_resolved;
+                ?>
+                    <section class="hc-ap-chart">
+                        <h3><?php echo esc_html($meta[0]); ?></h3><p><?php echo esc_html($meta[1]); ?></p>
+                        <div class="hc-ap-legend"><span><i class="hc-ap-hc"></i> HelpCenter</span><span><i class="hc-ap-hck"></i> HCK</span></div>
+                        <div class="hc-ap-bars" role="img" aria-label="<?php echo esc_attr($meta[0] . ' daily, ' . $range_label); ?>">
+                            <?php foreach ($days as $day_key => $counts):
+                                $hc_value = (int) ($counts[$metric_key]['helpcenter'] ?? 0);
+                                $hck_value = (int) ($counts[$metric_key]['hck'] ?? 0);
+                                $hc_height = $maximum > 0 ? (int) round(($hc_value / $maximum) * 100) : 0;
+                                $hck_height = $maximum > 0 ? (int) round(($hck_value / $maximum) * 100) : 0;
+                                $date_object = new DateTimeImmutable($day_key, $timezone);
+                                $show_day = count($days) <= 14 || $date_object->format('N') === '1' || $day_key === $start_date || $day_key === $end_date;
+                            ?>
+                                <div class="hc-ap-day" title="<?php echo esc_attr($day_key . ' · HC ' . $hc_value . ' · HCK ' . $hck_value); ?>">
+                                    <div class="hc-ap-columns"><span class="hc-ap-bar hc-ap-hc" style="height:<?php echo $hc_height; ?>%"></span><span class="hc-ap-bar hc-ap-hck" style="height:<?php echo $hck_height; ?>%"></span></div>
+                                    <small><?php echo $show_day ? esc_html(wp_date('M j', $date_object->getTimestamp())) : ''; ?></small>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </section>
+                <?php endforeach; ?>
+            </div>
+            <div class="hc-ap-time-grid">
+                <section class="hc-ap-time-card"><h3>Average first response</h3>
+                    <div class="hc-ap-time-row"><span>HelpCenter</span><strong><?php echo esc_html($format_minutes($metrics['avg_response']['helpcenter'])); ?></strong></div>
+                    <div class="hc-ap-time-row"><span>HCK</span><strong><?php echo esc_html($format_minutes($metrics['avg_response']['hck'])); ?></strong></div>
+                </section>
+                <section class="hc-ap-time-card"><h3>Average resolution time</h3>
+                    <div class="hc-ap-time-row"><span>HelpCenter</span><strong><?php echo esc_html($format_minutes($metrics['avg_resolution']['helpcenter'])); ?></strong></div>
+                    <div class="hc-ap-time-row"><span>HCK</span><strong><?php echo esc_html($format_minutes($metrics['avg_resolution']['hck'])); ?></strong></div>
+                </section>
+            </div>
+            <div class="hc-ap-workload">
+                <?php foreach (array('helpcenter' => 'HelpCenter', 'hck' => 'HCK Ticket') as $product => $label):
+                    $load = $metrics['current'][$product];
+                    $capacity = $metrics['capacity'][$product];
+                    $percent = $load !== null && $capacity ? min(100, (int) round(($load / $capacity) * 100)) : null;
+                ?>
+                    <section class="hc-ap-load-card">
+                        <div class="hc-ap-load-head"><span><?php echo esc_html($label); ?> · Current workload</span><strong><?php echo $load === null || $capacity === null ? 'Unavailable' : number_format_i18n($load) . ' / ' . number_format_i18n($capacity); ?></strong></div>
+                        <?php if ($percent !== null): ?><div class="hc-ap-load-track" role="progressbar" aria-label="<?php echo esc_attr($label . ' current workload'); ?>" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?php echo $percent; ?>"><i style="width:<?php echo $percent; ?>%"></i></div><?php endif; ?>
+                    </section>
+                <?php endforeach; ?>
+            </div>
+            <section class="hc-ap-activity">
+                <div class="hc-ap-activity-head"><h3>Recent ticket activity</h3></div>
+                <?php if (!$activity): ?><div class="hc-ap-empty">No public ticket replies by this agent were recorded in the selected period.</div><?php else: ?>
+                    <div class="hc-ap-activity-list">
+                        <?php foreach ($activity as $item): ?>
+                            <a class="hc-ap-activity-row" href="<?php echo esc_url($item['url']); ?>">
+                                <span class="hc-ap-activity-product"><?php echo esc_html($item['product']); ?></span>
+                                <span class="hc-ap-activity-copy"><strong><?php echo esc_html($item['number'] . ' · ' . $item['subject']); ?></strong><small><?php echo esc_html($item['customer'] . ' · ' . ucwords(str_replace('_', ' ', $item['status']))); ?></small></span>
+                                <time class="hc-ap-activity-time"><?php echo esc_html((string) $item['created_at']); ?></time>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </section>
+            <p class="hc-ap-footnote">A ticket is counted as handled when a public reply by this agent is retained in its transcript. HCK resolution uses the acting agent's status-change audit log; HelpCenter uses closed_by_agent_id and closed_at. Current workload is a live snapshot, not historical capacity. Historical assignments without retained event evidence are not reconstructed.</p>
+        </section>
+        <?php
+    }
+
     public static function agent_profile_metrics($agent_id) {
         $agent_id = absint($agent_id);
         if (!$agent_id) {
