@@ -2918,6 +2918,18 @@ final class HC_Control_Panel {
         $trend_series = (array) ($trends['series'] ?? array());
         $trend_available = (array) ($trends['available'] ?? array());
         $team_distribution = self::overview_team_distribution($agents, $is_admin);
+        $staff_snapshot = $agents;
+        usort($staff_snapshot, static function($a, $b) {
+            $a_online = !empty($a['online']) ? 1 : 0;
+            $b_online = !empty($b['online']) ? 1 : 0;
+            if ($a_online !== $b_online) return $b_online <=> $a_online;
+            $a_load = (is_numeric($a['helpcenter_active'] ?? null) ? (int) $a['helpcenter_active'] : 0)
+                + (is_numeric($a['hck_active'] ?? null) ? (int) $a['hck_active'] : 0);
+            $b_load = (is_numeric($b['helpcenter_active'] ?? null) ? (int) $b['helpcenter_active'] : 0)
+                + (is_numeric($b['hck_active'] ?? null) ? (int) $b['hck_active'] : 0);
+            if ($a_load !== $b_load) return $b_load <=> $a_load;
+            return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+        });
         $max_team_agents = 1;
         foreach ($team_distribution as $team) $max_team_agents = max($max_team_agents, (int) ($team['agents'] ?? 0));
 
@@ -3085,6 +3097,26 @@ final class HC_Control_Panel {
                             <span class="hcp-cp-team-name"><strong><?php echo esc_html($team['name']); ?></strong><small><?php echo (int) $team['agents']; ?> agents · <?php echo (int) $team['online']; ?> online</small></span>
                             <span class="hcp-cp-team-track"><i style="width:<?php echo $team_width; ?>%"></i></span>
                             <span class="hcp-cp-team-workload"><small>HC</small><strong><?php echo !empty($team['helpcenter_known']) ? (int) $team['helpcenter'] : '—'; ?></strong><small>HCK</small><strong><?php echo !empty($team['hck_known']) ? (int) $team['hck'] : '—'; ?></strong></span>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
+        <section class="hcp-surface hcp-cp-staff-snapshot">
+            <div class="hcp-section-heading"><div><h3>Staff workload snapshot</h3><p>Current online state and independent product workloads for the staff in your authorised view.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>">Open Agent Directory</a></div>
+            <?php if (!$staff_snapshot): ?>
+                <p class="hcp-empty-state">No support agents are available in this view.</p>
+            <?php else: ?>
+                <div class="hcp-cp-staff-list">
+                    <?php foreach (array_slice($staff_snapshot, 0, 10) as $staff):
+                        $staff_profile_url = home_url('/control-panel/agent-directory/' . (int) $staff['id'] . '/');
+                        $staff_online = !empty($staff['online']);
+                    ?>
+                        <a class="hcp-cp-staff-row" href="<?php echo esc_url($staff_profile_url); ?>">
+                            <span class="hcp-cp-staff-person"><strong><?php echo esc_html($staff['name'] ?? 'Support agent'); ?></strong><small><?php echo esc_html($staff['manager_name'] ?? 'No manager assigned'); ?></small></span>
+                            <em class="<?php echo $staff_online ? 'is-online' : 'is-offline'; ?>"><?php echo $staff_online ? 'Online' : 'Offline'; ?></em>
+                            <span class="hcp-cp-staff-product"><small>HelpCenter</small><strong><?php echo !empty($staff['helpcenter_workload_available']) ? (int) $staff['helpcenter_active'] : '—'; ?></strong></span>
+                            <span class="hcp-cp-staff-product"><small>HCK</small><strong><?php echo !empty($staff['hck_workload_available']) ? (int) $staff['hck_active'] : '—'; ?></strong></span>
                         </a>
                     <?php endforeach; ?>
                 </div>
