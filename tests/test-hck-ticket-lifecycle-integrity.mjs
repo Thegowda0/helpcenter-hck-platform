@@ -39,7 +39,7 @@ assert.ok(conversion.includes('hck_phase2_tables_are_transactional') && conversi
 assert.ok(conversion.includes('$conversion_link_id') && conversion.includes('$conversion_source_message_id') && conversion.includes('$conversion_log_id'), 'conversion checks link, HelpCenter notice and HCK audit insert IDs');
 assert.ok(conversion.includes("if ($wpdb->query('COMMIT') === false)") && conversion.includes('conversion_commit_unconfirmed') && conversion.includes('$persisted_ticket'), 'conversion verifies all durable markers after an ambiguous COMMIT response');
 assert.ok(conversion.includes('$preserve_copied_files') && conversion.includes('if (!$preserve_copied_files)'), 'conversion never deletes copied attachment files when commit outcome cannot be verified');
-assert.ok(conversion.includes("hck_cf_live_enqueue_record('hck_log', $conversion_log_id)"), 'conversion mirrors its checked HCK audit row after commit');
+assert.ok(conversion.includes("array('hck_log',(int)$conversion_log_id)"), 'conversion includes its HCK audit row in its in-transaction mirror event set');
 
 const replyStart = hckAjax.indexOf('function hck_ajax_send_reply(');
 const replyEnd = hckAjax.indexOf('\nfunction ', replyStart + 20);

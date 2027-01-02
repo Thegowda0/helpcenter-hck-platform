@@ -1838,6 +1838,18 @@ class HCK_HelpCenter_Integration {
             $wpdb->prefix.'hck_ticket_logs',
             $wpdb->prefix.'hck_hc_links'
         );
+        // A conversion and every mirror snapshot must commit as one operation.
+        // Install the outbox before START TRANSACTION because dbDelta may issue DDL.
+        $conversion_mirror_enabled = function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled();
+        if ($conversion_mirror_enabled) {
+            if (!function_exists('hck_cf_live_install')
+                || !function_exists('hck_cf_live_outbox_table')
+                || !function_exists('hck_cf_live_enqueue_record')) {
+                return new WP_Error('conversion_mirror_unavailable','Cloudflare mirror storage could not be prepared. No conversation data was changed.');
+            }
+            hck_cf_live_install();
+            $conversion_transaction_tables[] = hck_cf_live_outbox_table();
+        }
         if (!function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($conversion_transaction_tables)) {
             return new WP_Error('conversion_storage_unavailable','HelpCenter and HCK ticket, transcript, attachment, link and audit storage must support transactions. No conversion was made.');
         }
@@ -1911,6 +1923,8 @@ class HCK_HelpCenter_Integration {
         $conversion_link_id = 0;
         $conversion_source_message_id = 0;
         $conversion_log_id = 0;
+        $system_message_id = 0;
+        $conversion_mirror_outbox_ids = array();
         $preserve_copied_files = false;
         $conversion_commit_unconfirmed = false;
         try {
@@ -2027,6 +2041,67 @@ class HCK_HelpCenter_Integration {
             $conversion_log_id=$conversion_log_saved===1?(int)$wpdb->insert_id:0;
             if (!$conversion_log_id) throw new Exception('The HCK conversion audit entry could not be saved.');
             if (!$wp_user_id) { $guest_access_url=self::guest_link_for_chat((int)$hc_id,$hck_id,$email,$name); if (!$guest_access_url) throw new Exception('Could not create secure guest ticket access.'); }
+
+            // Save the customer-facing conversion notice with the ticket itself.
+            // A committed conversion must never depend on a later best-effort INSERT.
+            $customer_message='Your concern has been moved to follow-up ticket '.$ticket_number.'. The original chatbot conversation is now read-only. Please use your secure ticket link for all further replies.';
+            $system_saved=$wpdb->insert($wpdb->prefix.'hck_ticket_messages',array(
+                'ticket_id'=>$hck_id,'user_id'=>(int)$actor_id,'message'=>$customer_message,
+                'is_admin'=>1,'is_system'=>1,'sender_name'=>'Support','sender_type'=>'system','created_at'=>$now
+            ));
+            $system_message_id=$system_saved===1?(int)$wpdb->insert_id:0;
+            if (!$system_message_id) throw new Exception('Could not save the HCK conversion notice.');
+
+            if ($conversion_mirror_enabled) {
+                $wpdb->last_error='';
+                $copied_message_ids=$wpdb->get_col($wpdb->prepare(
+                    "SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d ORDER BY id ASC",
+                    $hck_id
+                ));
+                if (!empty($wpdb->last_error) || !is_array($copied_message_ids)) {
+                    throw new Exception('The converted HCK transcript could not be prepared for Cloudflare mirroring.');
+                }
+                $wpdb->last_error='';
+                $copied_attachment_ids=$wpdb->get_col($wpdb->prepare(
+                    "SELECT id FROM {$wpdb->prefix}hck_ticket_attachments WHERE ticket_id=%d ORDER BY id ASC",
+                    $hck_id
+                ));
+                if (!empty($wpdb->last_error) || !is_array($copied_attachment_ids)) {
+                    throw new Exception('The converted HCK attachments could not be prepared for Cloudflare mirroring.');
+                }
+
+                // Insert all outbox snapshots before commit. The outbox is part
+                // of the transaction preflight, so a crash cannot leave a
+                // committed conversion without durable mirror work to retry.
+                $mirror_records=array(
+                    array('hck_ticket',(int)$hck_id),
+                    array('hck_log',(int)$conversion_log_id),
+                    array('hc_conversation',(int)$hc_id),
+                    array('hc_message',(int)$conversion_source_message_id)
+                );
+                foreach ($mirror_records as $mirror_record) {
+                    $queued=hck_cf_live_enqueue_record($mirror_record[0],$mirror_record[1]);
+                    if (!is_numeric($queued) || (int)$queued<=0) {
+                        throw new Exception('A required Cloudflare conversion snapshot could not be queued for '.$mirror_record[0].' #'.$mirror_record[1].'.');
+                    }
+                    $conversion_mirror_outbox_ids[]=(int)$queued;
+                }
+                foreach ((array)$copied_message_ids as $copied_message_id) {
+                    $queued=hck_cf_live_enqueue_record('hck_message',(int)$copied_message_id);
+                    if (!is_numeric($queued) || (int)$queued<=0) {
+                        throw new Exception('A converted HCK message could not be queued for Cloudflare mirroring.');
+                    }
+                    $conversion_mirror_outbox_ids[]=(int)$queued;
+                }
+                foreach ((array)$copied_attachment_ids as $copied_attachment_id) {
+                    $queued=hck_cf_live_enqueue_record('hck_attachment',(int)$copied_attachment_id);
+                    if (!is_numeric($queued) || (int)$queued<=0) {
+                        throw new Exception('A converted HCK attachment could not be queued for Cloudflare mirroring.');
+                    }
+                    $conversion_mirror_outbox_ids[]=(int)$queued;
+                }
+            }
+
             if ($wpdb->query('COMMIT') === false) {
                 $wpdb->query('ROLLBACK');
                 $wpdb->last_error = '';
@@ -2044,16 +2119,42 @@ class HCK_HelpCenter_Integration {
                 $wpdb->last_error = '';
                 $persisted_log=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->prefix}hck_ticket_logs WHERE id=%d AND ticket_id=%d AND action=%s",(int)$conversion_log_id,(int)$hck_id,$conversion_log_action));
                 $log_verify_error=(string)$wpdb->last_error;
-                if ($hc_verify_error!=='' || $link_verify_error!=='' || $ticket_verify_error!=='' || $source_message_verify_error!=='' || $log_verify_error!=='') {
+                $wpdb->last_error = '';
+                $persisted_system_message=(int)$wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE id=%d AND ticket_id=%d AND is_system=1",
+                    (int)$system_message_id,(int)$hck_id
+                ));
+                $system_message_verify_error=(string)$wpdb->last_error;
+                $mirror_outbox_verify_error='';
+                $persisted_mirror_outbox_count=0;
+                if ($conversion_mirror_enabled) {
+                    $mirror_ids=array_values(array_unique(array_filter(array_map('absint',$conversion_mirror_outbox_ids))));
+                    if (!$mirror_ids || count($mirror_ids)!==count($conversion_mirror_outbox_ids)) {
+                        $mirror_outbox_verify_error='Cloudflare conversion outbox IDs were incomplete.';
+                    } else {
+                        $marks=implode(',',array_fill(0,count($mirror_ids),'%d'));
+                        $wpdb->last_error='';
+                        $persisted_mirror_outbox_count=(int)$wpdb->get_var($wpdb->prepare(
+                            "SELECT COUNT(*) FROM ".hck_cf_live_outbox_table()." WHERE id IN ({$marks})",
+                            $mirror_ids
+                        ));
+                        $mirror_outbox_verify_error=(string)$wpdb->last_error;
+                    }
+                }
+                if ($hc_verify_error!=='' || $link_verify_error!=='' || $ticket_verify_error!=='' || $source_message_verify_error!=='' || $log_verify_error!=='' || $system_message_verify_error!=='' || $mirror_outbox_verify_error!=='') {
                     $preserve_copied_files=true;
                     $conversion_commit_unconfirmed=true;
-                    throw new Exception('The database could not verify whether the HCK conversion committed. Copied attachments were retained to prevent data loss.');
+                    throw new Exception('The database could not verify whether the HCK conversion and its Cloudflare mirror records committed. Copied attachments were retained to prevent data loss.');
                 }
                 if (!$persisted_hc || (string)$persisted_hc->status!=='converted'
                     || !$persisted_link || (int)$persisted_link->id!==$conversion_link_id || (int)$persisted_link->hck_ticket_id!==(int)$hck_id
                     || !$persisted_ticket || (int)$persisted_ticket->id!==(int)$hck_id || (int)$persisted_ticket->hc_ticket_id!==(int)$hc_id
-                    || $persisted_source_message!==(int)$conversion_source_message_id || $persisted_log!==(int)$conversion_log_id) {
-                    throw new Exception('The HCK conversion transaction did not commit all required ticket, transcript and audit records.');
+                    || $persisted_source_message!==(int)$conversion_source_message_id || $persisted_log!==(int)$conversion_log_id
+                    || $persisted_system_message!==(int)$system_message_id
+                    || ($conversion_mirror_enabled && $persisted_mirror_outbox_count!==count($conversion_mirror_outbox_ids))) {
+                    $preserve_copied_files=true;
+                    $conversion_commit_unconfirmed=true;
+                    throw new Exception('The HCK conversion transaction did not commit all required ticket, transcript, audit and mirror records.');
                 }
             }
         } catch (Throwable $e) {
@@ -2085,42 +2186,6 @@ class HCK_HelpCenter_Integration {
         if (function_exists('hck_notify_new_ticket_admin')) hck_notify_new_ticket_admin($hck_id);
         $portal_url=$wp_user_id?hck_customer_url('view/'.$hck_id.'/'):$guest_access_url;
         if (!$wp_user_id && $guest_access_url) set_transient('hc_hck_guest_url_'.(int)$hc_id,$guest_access_url,DAY_IN_SECONDS);
-        $customer_message='Your concern has been moved to follow-up ticket '.hck_get_ticket_number($ticket).'. The original chatbot conversation is now read-only. Please use your secure ticket link for all further replies.';
-        $system_saved=$wpdb->insert($wpdb->prefix.'hck_ticket_messages',array('ticket_id'=>$hck_id,'user_id'=>(int)$actor_id,'message'=>$customer_message,'is_admin'=>1,'is_system'=>1,'sender_name'=>'Support','sender_type'=>'system','created_at'=>current_time('mysql')));
-        $system_message_id = $system_saved ? (int)$wpdb->insert_id : 0;
-        if (!$system_saved) error_log('[HCK integration] Could not add post-conversion system message for HCK ticket '.$hck_id.': '.$wpdb->last_error);
-
-        // The conversion transaction creates a new HCK ticket and copies the
-        // whole transcript/attachments in one operation. Queue those snapshots
-        // after commit, and also mirror the converted HC parent and its system
-        // conversion notice. This covers conversions occurring after backfill.
-        if (function_exists('hck_cf_live_enqueue_record')) {
-            hck_cf_live_enqueue_record('hck_ticket', $hck_id);
-            hck_cf_live_enqueue_record('hck_log', $conversion_log_id);
-            if ($system_message_id) hck_cf_live_enqueue_record('hck_message', $system_message_id);
-            $copied_message_ids = $wpdb->get_col($wpdb->prepare(
-                "SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d ORDER BY id ASC",
-                $hck_id
-            ));
-            foreach ((array)$copied_message_ids as $copied_message_id) {
-                hck_cf_live_enqueue_record('hck_message', (int)$copied_message_id);
-            }
-            $copied_attachment_ids = $wpdb->get_col($wpdb->prepare(
-                "SELECT id FROM {$wpdb->prefix}hck_ticket_attachments WHERE ticket_id=%d ORDER BY id ASC",
-                $hck_id
-            ));
-            foreach ((array)$copied_attachment_ids as $copied_attachment_id) {
-                hck_cf_live_enqueue_record('hck_attachment', (int)$copied_attachment_id);
-            }
-            hck_cf_live_enqueue_record('hc_conversation', (int)$hc_id);
-            $conversion_message_id = (int)$wpdb->get_var($wpdb->prepare(
-                "SELECT id FROM {$wpdb->prefix}hc_ai_escalation_messages
-                 WHERE ticket_id=%d AND sender_type='system' AND content=%s
-                 ORDER BY id DESC LIMIT 1",
-                (int)$hc_id, $conversion_note
-            ));
-            if ($conversion_message_id) hck_cf_live_enqueue_record('hc_message', $conversion_message_id);
-        }
         // HCK's ticket-created notification and HelpCenter's follow-up notification are deliberately separate.
         // HCK's configured new-ticket email template is used for both account and guest customers.
         // Guest tickets receive a unique OTP access link through the template's {ticket_url} tag.

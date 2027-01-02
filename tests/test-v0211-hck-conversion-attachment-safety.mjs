@@ -90,6 +90,31 @@ assert.match(convert, /if \(\$conversion_commit_unconfirmed\) return new WP_Erro
 assert.match(convert, /if \(!\$preserve_copied_files\)[\s\S]*hck_cleanup_failed_agent_upload_file\(\$file\)/,
   'confirmed rollback cleans copied files through the reference-aware HCK cleanup helper');
 
+
+const mirrorPreflight = convert.indexOf('$conversion_mirror_enabled =');
+const mirrorTransactionTable = convert.indexOf('$conversion_transaction_tables[] = hck_cf_live_outbox_table()');
+assert.ok(mirrorPreflight >= 0 && mirrorPreflight < transactionStart && mirrorTransactionTable > mirrorPreflight && mirrorTransactionTable < transactionStart,
+  'enabled Cloudflare outbox storage is installed and included in the InnoDB conversion preflight before START TRANSACTION');
+assert.match(convert, /if \(\$conversion_mirror_enabled\)[\s\S]*hck_cf_live_enqueue_record\('hck_attachment'/,
+  'conversion snapshots are required only when Cloudflare live sync is enabled');
+const noticeInsert = convert.indexOf("$system_saved=$wpdb->insert($wpdb->prefix.'hck_ticket_messages'");
+const conversionCommit = convert.indexOf("if ($wpdb->query('COMMIT') === false)");
+const mirrorQueue = convert.indexOf('$conversion_mirror_outbox_ids[]=(int)$queued;');
+assert.ok(noticeInsert >= 0 && noticeInsert < conversionCommit,
+  'the customer-facing HCK conversion notice is inserted inside the conversion transaction');
+assert.ok(mirrorQueue > noticeInsert && mirrorQueue < conversionCommit,
+  'all conversion mirror events are durably enqueued before COMMIT');
+assert.match(convert, /SELECT id FROM \{\$wpdb->prefix\}hck_ticket_messages WHERE ticket_id=%d ORDER BY id ASC/,
+  'the transaction snapshots every copied and conversion notice HCK message');
+assert.match(convert, /SELECT id FROM \{\$wpdb->prefix\}hck_ticket_attachments WHERE ticket_id=%d ORDER BY id ASC/,
+  'the transaction snapshots every copied HCK attachment');
+assert.match(convert, /persisted_mirror_outbox_count[\s\S]*count\(\$conversion_mirror_outbox_ids\)/,
+  'ambiguous COMMIT verification checks that every conversion outbox row persisted');
+assert.match(convert, /persisted_system_message[\s\S]*\$system_message_id/,
+  'ambiguous COMMIT verification includes the HCK customer-facing system notice');
+assert.doesNotMatch(convert.slice(conversionCommit), /hck_cf_live_enqueue_record\(/,
+  'conversion no longer relies on post-commit, best-effort Cloudflare snapshot enqueue');
+
 const attachmentSource = method(integration, 'private static function attachment_source_available(', 'private static function attachment_source(');
 assert.match(attachmentSource, /hck_r2_request\('HEAD'/,
   'R2 attachment availability uses a signed metadata-only HEAD request');
