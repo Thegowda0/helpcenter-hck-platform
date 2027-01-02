@@ -717,6 +717,7 @@ hc_ops_check(
 hc_ops_check(
     strpos($ops, 'hck_hc_links') !== false
     && strpos($ops, 'l.hck_ticket_id') !== false
+    && strpos($ops, 'l.converted_by=%d') !== false
     && strpos($ops, 'sla_first_response_due_at') !== false
     && strpos($ops, 'sla_resolution_due_at') !== false,
     'follow-up counts use linked HCK records and overdue counts use current HCK SLA deadlines'
