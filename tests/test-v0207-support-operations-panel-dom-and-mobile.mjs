@@ -79,6 +79,23 @@ for(const rule of [
 }
 assert.doesNotMatch(mobile,/\.hcops-nav\{display:flex!important;flex-direction:row/,
   'mobile primary navigation must not degrade into a horizontal tab strip');
+const tabletMobileStart=source.indexOf('<style id="hcops-tablet-and-mobile-layout-final-v0278">');
+const tabletMobileEnd=source.indexOf('</style>',tabletMobileStart);
+assert.ok(tabletMobileStart>=0&&tabletMobileEnd>tabletMobileStart,
+  'an additional final tablet/mobile override must protect against older desktop layout rules');
+const tabletMobile=source.slice(tabletMobileStart,tabletMobileEnd);
+for(const rule of [
+  '@media(max-width:1024px)',
+  'body.hcops-body .hcops-app{display:block!important',
+  'body.hcops-body .hcops-sidebar{position:fixed!important',
+  'body.hcops-body .hcops-sidebar.is-open',
+  'body.hcops-body .hcops-nav a[data-ops-tab]',
+  'body.hcops-body .hcops-main{display:block!important'
+]) assert.ok(tabletMobile.includes(rule),'tablet/mobile override includes '+rule);
+assert.ok(source.includes("matchMedia('(max-width:1024px)')"),
+  'drawer controller and CSS use the same tablet breakpoint');
+assert.ok(source.includes('<meta name="viewport" content="width=device-width, initial-scale=1">'),
+  'the standalone Support Operations page declares a device-width viewport');
 assert.match(structuralMarkup,/id="hcops-mobile-menu-toggle"[^>]*aria-expanded="false"/,
   'mobile hamburger trigger exists and exposes its expanded state');
 assert.ok(structuralMarkup.includes('id="hcops-mobile-nav-backdrop"')
