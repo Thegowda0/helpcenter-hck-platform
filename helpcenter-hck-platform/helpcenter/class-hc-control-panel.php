@@ -2,8 +2,8 @@
 /**
  * Server-rendered Control Panel account and role workflows.
  *
- * Every write is a nonce-protected admin-post request. This class does not
- * register AJAX endpoints or create a second staff-account store.
+ * Every mutation is a nonce-protected admin-post request. One read-only,
+ * team-scoped AJAX snapshot supports live directory presence and workload.
  */
 if (!defined('ABSPATH')) exit;
 
@@ -21,6 +21,7 @@ final class HC_Control_Panel {
         add_action('admin_post_hc_cp_settings_save', array(__CLASS__, 'handle_settings_save'));
         add_action('admin_post_hc_cp_announcement_action', array(__CLASS__, 'handle_announcement_action'));
         add_action('admin_post_hc_cp_bug_report_action', array(__CLASS__, 'handle_bug_report_action'));
+        add_action('wp_ajax_hc_cp_agent_snapshot', array(__CLASS__, 'ajax_agent_directory_snapshot'));
     }
 
     private static function require_admin($nonce_action) {
@@ -415,6 +416,83 @@ final class HC_Control_Panel {
         echo '</form>';
     }
 
+    /**
+     * Read-only, team-scoped snapshot for the live Control Panel directory.
+     * Only staff presence, product workload aggregates and queue state are returned.
+     * Customer identities, ticket subjects and conversation content are never exposed.
+     */
+    public static function ajax_agent_directory_snapshot() {
+        if (!is_user_logged_in()) {
+            wp_send_json_error(array('message' => 'Please sign in again.'), 401);
+        }
+        check_ajax_referer('hc_cp_agent_snapshot', 'nonce');
+
+        $viewer = wp_get_current_user();
+        $is_admin = current_user_can('manage_options');
+        $is_manager = $viewer && in_array('hc_support_manager', (array) $viewer->roles, true);
+        if (!$is_admin && !$is_manager) {
+            wp_send_json_error(array('message' => 'Agent directory access is required.'), 403);
+        }
+        if (!class_exists('HC_Agent_Portal') || !method_exists('HC_Agent_Portal', 'get_agent_directory_data')) {
+            wp_send_json_error(array('message' => 'Agent directory services are unavailable.'), 503);
+        }
+
+        $directory = HC_Agent_Portal::get_agent_directory_data(self::agent_directory_scope());
+        $agents = array();
+        foreach ((array) ($directory['agents'] ?? array()) as $agent) {
+            if (($agent['role'] ?? 'agent') !== 'agent') continue;
+            $hc = (array) ($agent['tickets']['helpcenter'] ?? array());
+            $hck = (array) ($agent['tickets']['hck'] ?? array());
+            $hc_queue = (array) ($agent['queue']['helpcenter'] ?? array());
+            $hck_queue = (array) ($agent['queue']['hck'] ?? array());
+
+            $agents[] = array(
+                'id' => absint($agent['id'] ?? 0),
+                'name' => sanitize_text_field((string) ($agent['name'] ?? '')),
+                'email' => sanitize_email((string) ($agent['email'] ?? '')),
+                'login' => sanitize_user((string) ($agent['login'] ?? ''), true),
+                'online' => !empty($agent['online']),
+                'last_seen' => sanitize_text_field((string) ($agent['last_seen'] ?? '')),
+                'manager_id' => absint($agent['manager_id'] ?? 0),
+                'manager_name' => sanitize_text_field((string) ($agent['manager_name'] ?? '')),
+                'helpcenter_active' => is_numeric($agent['helpcenter_active'] ?? null) ? max(0, (int) $agent['helpcenter_active']) : null,
+                'helpcenter_capacity' => is_numeric($agent['helpcenter_capacity'] ?? null) ? max(1, (int) $agent['helpcenter_capacity']) : null,
+                'helpcenter_workload_available' => !empty($agent['helpcenter_workload_available']),
+                'hck_active' => is_numeric($agent['hck_active'] ?? null) ? max(0, (int) $agent['hck_active']) : null,
+                'hck_capacity' => is_numeric($agent['hck_capacity'] ?? null) ? max(1, (int) $agent['hck_capacity']) : null,
+                'hck_workload_available' => !empty($agent['hck_workload_available']),
+                'tickets' => array(
+                    'helpcenter' => array(
+                        'total' => max(0, (int) ($hc['total'] ?? 0)),
+                        'active' => max(0, (int) ($hc['active'] ?? 0)),
+                        'waiting' => max(0, (int) ($hc['waiting'] ?? 0)),
+                    ),
+                    'hck' => array(
+                        'total' => max(0, (int) ($hck['total'] ?? 0)),
+                        'active' => max(0, (int) ($hck['active'] ?? 0)),
+                        'waiting' => max(0, (int) ($hck['waiting'] ?? 0)),
+                    ),
+                ),
+                'queue' => array(
+                    'helpcenter' => array(
+                        'excluded' => !empty($hc_queue['excluded']),
+                        'expires_at' => sanitize_text_field((string) ($hc_queue['expires_at'] ?? '')),
+                    ),
+                    'hck' => array(
+                        'excluded' => !empty($hck_queue['excluded']),
+                        'expires_at' => sanitize_text_field((string) ($hck_queue['expires_at'] ?? '')),
+                    ),
+                ),
+            );
+        }
+
+        wp_send_json_success(array(
+            'agents' => $agents,
+            'count' => count($agents),
+            'generated_at' => current_time('mysql'),
+        ));
+    }
+
     public static function render_agent_directory($agent_id = 0) {
         if (!current_user_can('manage_options') && !(wp_get_current_user() && in_array('hc_support_manager', (array) wp_get_current_user()->roles, true))) {
             echo '<div class="hcp-notice hcp-notice-error" role="alert">A Support Manager or site administrator account is required to view the Agent Directory.</div>';
@@ -486,8 +564,13 @@ final class HC_Control_Panel {
         }
 
         ?>
+        <div class="hcp-live-update-status" data-hcp-live-status role="status" aria-live="polite">
+            <span class="hcp-live-update-dot" aria-hidden="true"></span>
+            <span data-hcp-live-label>Connecting live agent updates…</span>
+            <time data-hcp-live-updated></time>
+        </div>
         <div class="hcp-directory-toolbar">
-            <div><span class="hcp-kicker">SUPPORT TEAM</span><h2><?php echo count($agents); ?> agent<?php echo count($agents) === 1 ? '' : 's'; ?></h2><p>HelpCenter and HCK workload are displayed separately. Queue exclusion never changes availability or existing assignments.</p></div>
+            <div><span class="hcp-kicker">SUPPORT TEAM</span><h2 id="hcpAgentDirectoryCount"><?php echo count($agents); ?> agent<?php echo count($agents) === 1 ? '' : 's'; ?></h2><p>HelpCenter and HCK workload are displayed separately. Queue exclusion never changes availability or existing assignments.</p></div>
             <?php if ($is_admin): ?><a class="hcp-primary-button" href="<?php echo esc_url(home_url('/control-panel/create-account/')); ?>"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Create Agent</a><?php endif; ?>
         </div>
         <form method="get" action="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>" class="hcp-directory-filters">
@@ -512,7 +595,7 @@ final class HC_Control_Panel {
                     $hc_text = !empty($agent['helpcenter_workload_available']) ? (int) $agent['helpcenter_active'] . ' / ' . (int) $agent['helpcenter_capacity'] : 'Unavailable';
                     $hck_text = !empty($agent['hck_workload_available']) ? (int) $agent['hck_active'] . ' / ' . (int) $agent['hck_capacity'] : 'Unavailable';
                 ?>
-                    <article class="hcp-agent-card">
+                    <article class="hcp-agent-card" data-agent-id="<?php echo $id; ?>">
                         <header class="hcp-agent-card-head">
                             <span class="hcp-agent-avatar"><?php echo esc_html(function_exists('mb_substr') ? mb_strtoupper(mb_substr((string) $agent['name'], 0, 1)) : strtoupper(substr((string) $agent['name'], 0, 1))); ?></span>
                             <div><strong><?php echo esc_html($agent['name']); ?></strong><small><?php echo esc_html($agent['email']); ?></small></div>
@@ -545,14 +628,19 @@ final class HC_Control_Panel {
         $hck_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'hck') : 'global';
         $source_labels = array('individual'=>'Individual override','team'=>'Manager/team default','global'=>'Global default','unavailable'=>'Unavailable');
         ?>
+        <div class="hcp-live-update-status" data-hcp-live-status role="status" aria-live="polite">
+            <span class="hcp-live-update-dot" aria-hidden="true"></span>
+            <span data-hcp-live-label>Connecting live agent updates…</span>
+            <time data-hcp-live-updated></time>
+        </div>
         <div class="hcp-directory-toolbar">
             <div><a class="hcp-home-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Agent Directory</a><span class="hcp-kicker">AGENT PROFILE</span><h2><?php echo esc_html($agent['name']); ?></h2><p><?php echo esc_html($agent['email']); ?> · <?php echo esc_html($agent['login']); ?></p></div>
-            <span class="hcp-presence-pill <?php echo !empty($agent['online']) ? 'is-online' : 'is-offline'; ?>"><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></span>
+            <span class="hcp-presence-pill <?php echo !empty($agent['online']) ? 'is-online' : 'is-offline'; ?>" data-hcp-live-presence><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></span>
         </div>
-        <div class="hcp-role-summary">
-            <article><span>HelpCenter active / capacity</span><strong><?php echo esc_html(!empty($agent['helpcenter_workload_available']) ? (int) $agent['helpcenter_active'] . ' / ' . $hc_capacity : 'Unavailable'); ?></strong><small>HelpCenter conversation workload only</small></article>
-            <article><span>HCK active / capacity</span><strong><?php echo esc_html(!empty($agent['hck_workload_available']) ? (int) $agent['hck_active'] . ' / ' . $hck_capacity : 'Unavailable'); ?></strong><small>HCK Ticket workload only</small></article>
-            <article><span>Manager</span><strong><?php echo esc_html($agent['manager_name'] ?: 'Administrator fallback'); ?></strong><small>One manager relationship per agent</small></article>
+        <div class="hcp-role-summary" data-hcp-agent-profile data-agent-id="<?php echo $id; ?>">
+            <article><span>HelpCenter active / capacity</span><strong data-hcp-live-helpcenter><?php echo esc_html(!empty($agent['helpcenter_workload_available']) ? (int) $agent['helpcenter_active'] . ' / ' . $hc_capacity : 'Unavailable'); ?></strong><small>HelpCenter conversation workload only</small></article>
+            <article><span>HCK active / capacity</span><strong data-hcp-live-hck><?php echo esc_html(!empty($agent['hck_workload_available']) ? (int) $agent['hck_active'] . ' / ' . $hck_capacity : 'Unavailable'); ?></strong><small>HCK Ticket workload only</small></article>
+            <article><span>Manager</span><strong data-hcp-live-manager><?php echo esc_html($agent['manager_name'] ?: 'Administrator fallback'); ?></strong><small>One manager relationship per agent</small></article>
         </div>
 
         <div class="hcp-agent-manage-grid">
@@ -560,7 +648,7 @@ final class HC_Control_Panel {
                 <h3>Availability &amp; Session</h3>
                 <p>Availability is separate from queue participation. Existing assignments remain with this agent when a queue is excluded.</p>
                 <div class="hcp-form-foot">
-                    <span>Current status: <strong><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></strong></span>
+                    <span>Current status: <strong data-hcp-live-availability><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></strong></span>
                     <?php self::render_directory_action_form($id, 'availability', !empty($agent['online']) ? 'Mark Offline' : 'Mark Available', array('available' => !empty($agent['online']) ? 0 : 1)); ?>
                 </div>
                 <?php if ($is_admin): ?>
@@ -611,8 +699,8 @@ final class HC_Control_Panel {
                 <?php foreach (array('helpcenter'=>'HelpCenter','hck'=>'HCK Ticket') as $product => $label):
                     $state = $product === 'helpcenter' ? $hc_queue : $hck_queue;
                 ?>
-                    <div class="hcp-queue-editor">
-                        <div><strong><?php echo esc_html($label); ?></strong><small><?php echo !empty($state['excluded']) ? 'Excluded from new assignments' : 'Included in automatic assignment'; ?><?php if (!empty($state['expires_at'])) echo ' · Until ' . esc_html($state['expires_at']); ?></small></div>
+                    <div class="hcp-queue-editor" data-hcp-queue-product="<?php echo esc_attr($product); ?>">
+                        <div><strong><?php echo esc_html($label); ?></strong><small data-hcp-queue-state-label><?php echo !empty($state['excluded']) ? 'Excluded from new assignments' : 'Included in automatic assignment'; ?><?php if (!empty($state['expires_at'])) echo ' · Until ' . esc_html($state['expires_at']); ?></small></div>
                         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form">
                             <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="queue"><input type="hidden" name="product" value="<?php echo esc_attr($product); ?>">
                             <?php wp_nonce_field('hc_cp_agent_action'); ?>
