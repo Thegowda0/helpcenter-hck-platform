@@ -724,6 +724,45 @@ button,input{font:inherit}
 .hcp-app .hcp-agent-card,.hcp-app .hcp-surface,.hcp-app .hcp-form-card{min-width:0}
 .hcp-app .hcp-role-table-wrap,.hcp-app .hcp-previous-account-table-wrap{max-width:100%;overflow-x:auto}
 </style>
+<style id="hcp-control-panel-user-ticket-history">
+.hcp-wp-user-toolbar{display:grid;gap:14px;padding:16px 0;border-bottom:1px solid #e9edf4}
+.hcp-wp-user-views{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.hcp-wp-user-views a{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #e7ebf2;border-radius:8px;color:#65718a;font-size:12px;font-weight:650}
+.hcp-wp-user-views a.is-active{border-color:#d7d2ff;background:#f2f0ff;color:#5548c6}
+.hcp-wp-user-views strong{font-size:11px;color:inherit}
+.hcp-wp-user-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px}
+.hcp-wp-user-filters label{display:grid;gap:5px;min-width:145px;flex:1 1 150px}
+.hcp-wp-user-filters label span{font-size:11px;font-weight:700;color:#65718a}
+.hcp-wp-user-filters input,.hcp-wp-user-filters select{width:100%;min-height:38px;padding:8px 10px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#293951;font-size:12px}
+.hcp-wp-user-filters .hcp-small-button{min-height:38px}
+.hcp-wp-user-table td{vertical-align:middle;font-size:12px}
+.hcp-wp-user-table td>a{color:#5146bd}
+.hcp-wp-user-identity{display:flex;align-items:center;gap:9px;min-width:145px}
+.hcp-wp-user-identity>span{display:grid;gap:2px}
+.hcp-wp-user-identity strong{font-size:12px;color:#344158}
+.hcp-wp-user-identity small{font-size:10px;color:#8994a6}
+.hcp-wp-user-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover}
+.hcp-wp-user-roles{display:flex;flex-wrap:wrap;gap:4px;min-width:120px}
+.hcp-wp-user-muted{color:#8994a6;font-size:11px}
+.hcp-wp-user-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 0 2px;color:#78849a;font-size:11px}
+.hcp-wp-user-pagination>div{display:flex;align-items:center;gap:12px}
+.hcp-wp-user-pagination strong{font-size:11px;color:#526078}
+.hcp-wp-user-pagination a{display:inline-flex;align-items:center;gap:6px;color:#5548c6;font-size:11px;font-weight:700}
+.hcp-profile-history-table-wrap{width:100%;max-width:100%;overflow-x:auto;border:1px solid #e7ebf2;border-radius:10px}
+.hcp-profile-history-table{width:100%;min-width:900px;border-collapse:collapse;background:#fff}
+.hcp-profile-history-table th{padding:11px 10px;background:#f8f9fc;color:#718098;text-align:left;font-size:10px;font-weight:800;white-space:nowrap}
+.hcp-profile-history-table td{padding:11px 10px;border-top:1px solid #edf0f5;color:#526078;font-size:11px;vertical-align:middle}
+.hcp-history-ticket-link{display:grid;gap:3px;min-width:180px;color:#4d43bc!important}
+.hcp-history-ticket-link strong{font-size:12px;font-weight:800}
+.hcp-history-ticket-link span{max-width:280px;overflow:hidden;color:#65718a;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.hcp-history-status{display:inline-flex;padding:4px 7px;border:1px solid #e8ecf3;border-radius:99px;background:#f8f9fc;color:#59667e;font-size:10px;font-weight:700;white-space:nowrap}
+.hcp-ticket-history-count{flex:0 0 auto;padding:7px 10px;border:1px solid #e7ebf2;border-radius:99px;background:#f8f9fc;color:#59667e;font-size:11px;font-weight:800}
+@media(max-width:680px){
+ .hcp-wp-user-filters label{flex-basis:calc(50% - 8px)}
+ .hcp-wp-user-pagination{align-items:flex-start;flex-direction:column}
+ .hcp-agent-ticket-history .hcp-agent-performance-heading{align-items:flex-start;flex-direction:column}
+}
+</style>
 </head>
 <body>
 <div class="hcp-app">
