@@ -3,7 +3,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const file = path.join(process.cwd(), 'helpcenter-hck-platform/helpcenter/admin/operations-console.php');
-const source = fs.readFileSync(file, 'utf8');
+const operationsPhp = fs.readFileSync(file, 'utf8');
+const source = operationsPhp;
+
+assert.ok(
+  operationsPhp.includes("if ($hcops_initial_section === 'agent-details')") &&
+  operationsPhp.includes("wp_safe_redirect(home_url('/control-panel/agent-directory/'));"),
+  'legacy Support Operations agent-details URLs redirect to the canonical Control Panel Agent Directory'
+);
+assert.ok(
+  !operationsPhp.includes('id="hcops-agent-details-panel"') &&
+  !operationsPhp.includes('data-ops-panel="agent-details"') &&
+  !operationsPhp.includes('function renderAgentDetails()'),
+  'Support Operations no longer renders a duplicate Agent Details profile workspace'
+);
+assert.ok(
+  operationsPhp.includes('data-agent-directory-url="<?php echo esc_url(home_url(\'/control-panel/agent-directory/\')); ?>"') &&
+  operationsPhp.includes('agentProfileUrl(a.id)') &&
+  operationsPhp.includes('Open Agent Directory &amp; Profiles'),
+  'Support Operations agent summaries link directly to the Control Panel profiles'
+);
 
 const slaId = source.indexOf('id="hcops-sla-panel"');
 const slaStart = slaId >= 0 ? source.lastIndexOf('<section', slaId) : -1;

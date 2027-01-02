@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const source = fs.readFileSync('helpcenter-hck-platform/helpcenter/admin/operations-console.php', 'utf8')
-  .replace(/<\?php[\s\S]*?\?>/g, 'test');
+const operationsPhp = fs.readFileSync('helpcenter-hck-platform/helpcenter/admin/operations-console.php', 'utf8');
+const source = operationsPhp.replace(/<\?php[\s\S]*?\?>/g, 'test');
 const scripts = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 const inlineScripts = scripts.filter(match => {
   const openingEnd = source.indexOf('>', match.index);
@@ -67,11 +67,23 @@ if (source.includes('data-capacity-save') || source.includes('hc_ops_save_capaci
   throw new Error('Operations must not duplicate per-agent capacity editing; Agent Directory owns the HelpCenter limit editor.');
 }
 
-if (!source.includes("host.innerHTML=html;")) {
-  throw new Error('Agent detail renderer must assign the completed profile markup to its host.');
+for (const legacyProfileMarker of [
+  'data-ops-panel="agent-details"',
+  'id="hcops-agent-details-panel"',
+  'function renderAgentDetails()',
+  'hcops-agent-detail-select',
+  'data-open-agent-details'
+]) {
+  if (operationsPhp.includes(legacyProfileMarker)) {
+    throw new Error('Support Operations must not retain duplicate profile marker: ' + legacyProfileMarker);
+  }
 }
-if (!source.includes('class="hcops-agent-profile-head"') ||
-    !source.includes('class="hcops-agent-detail-kpis"')) {
-  throw new Error('Agent detail profile identity and operational metrics must render.');
+if (!operationsPhp.includes("wp_safe_redirect(home_url('/control-panel/agent-directory/'));")) {
+  throw new Error('The former Support Operations profile URL must redirect to the Control Panel Agent Directory.');
+}
+if (!source.includes('function agentProfileUrl(agentId)') ||
+    !source.includes('View full profile') ||
+    !source.includes('agentProfileUrl(a.id)')) {
+  throw new Error('Support Operations agent summaries must link directly to the canonical Control Panel Agent Profile.');
 }
 
