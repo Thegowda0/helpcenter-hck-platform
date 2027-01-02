@@ -75,4 +75,34 @@ assert.match(controlPanel, /\$recent_error = \(string\) \$wpdb->last_error/,
 assert.match(controlPanel, /\$unread_error === '' && \$recent_error === ''/,
   'Overview marks announcement data available only when both queries succeeded');
 
+
+assert.match(controlPanel, /private static function overview_activity_trends\(\$start_date, \$end_date\)/,
+  'overview historical charts use a date-bucketed aggregation service');
+assert.match(controlPanel, /array\('today', 'week', 'month', 'custom'\)/,
+  'overview exposes today, week, month and custom date presets');
+assert.match(controlPanel, /DateTimeImmutable::createFromFormat\('!Y-m-d'/,
+  'custom overview dates are strictly parsed');
+assert.match(controlPanel, /custom_start->diff\(\$custom_end\)->days <= 365/,
+  'custom date ranges are bounded to 366 days');
+assert.match(controlPanel, /DATE\(created_at\)/,
+  'creation trends are grouped by product record creation timestamp');
+assert.match(controlPanel, /status='closed'.*closed_at/s,
+  'HelpCenter resolution trends use the recorded closed timestamp');
+assert.match(controlPanel, /status='archived'.*archived_at/s,
+  'HelpCenter archive trends use the recorded archive timestamp');
+assert.match(controlPanel, /COALESCE\(resolved_at,closed_at\)/,
+  'HCK resolution trends use explicit resolution and closure timestamps');
+assert.doesNotMatch(controlPanel, /DATE\(last_activity\)|DATE\(updated_at\)/,
+  'generic activity/update timestamps are not misrepresented as resolution times');
+assert.match(controlPanel, /private static function overview_team_distribution\(\$agents, \$is_admin\)/,
+  'Overview groups the permitted agent directory by existing manager relationship');
+assert.match(controlPanel, /hcp-cp-team-row/,
+  'Overview renders team distribution with agent and product workload summaries');
+assert.match(controlPanel, /hcp-cp-chart-bar/,
+  'Overview renders product-separated daily activity charts');
+assert.match(controlPanel, /overview_activity_trends\(\$start_date, \$end_date\)/,
+  'the selected date range is passed to the shared trend aggregation');
+assert.match(controlPanel, /\$wpdb->prepare\(\$created_sql, array\(\$start_datetime, \$end_datetime\)\)/,
+  'trend range parameters are prepared rather than interpolated');
+
 console.log('PASS: Control Panel Overview live metrics, manager scope, separate products and responsive dashboard');
