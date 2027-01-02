@@ -838,8 +838,8 @@ final class HC_Operations_Console {
         }
 
         $metrics = array(
-            'handled' => array('helpcenter' => 0, 'hck' => 0),
-            'resolved' => array('helpcenter' => 0, 'hck' => 0),
+            'handled' => array('helpcenter' => null, 'hck' => null),
+            'resolved' => array('helpcenter' => null, 'hck' => null),
             'followups' => null,
             'overdue_hck' => null,
             'avg_response' => array('helpcenter' => null, 'hck' => null),
@@ -848,6 +848,10 @@ final class HC_Operations_Console {
             'capacity' => array('helpcenter' => null, 'hck' => null),
         );
         $activity = array();
+        $trend_available = array(
+            'handled' => array('helpcenter' => false, 'hck' => false),
+            'resolved' => array('helpcenter' => false, 'hck' => false),
+        );
         $hc_table = $wpdb->prefix . 'hc_ai_escalations';
         $hc_messages = $wpdb->prefix . 'hc_ai_escalation_messages';
         $hck_table = $wpdb->prefix . 'hck_tickets';
@@ -865,6 +869,7 @@ final class HC_Operations_Console {
                 $args
             ), ARRAY_A);
             if (empty($wpdb->last_error) && is_array($rows)) {
+                $trend_available['handled']['helpcenter'] = true;
                 foreach ($rows as $row) {
                     $key = (string) ($row['bucket'] ?? '');
                     if (isset($days[$key])) $days[$key]['handled']['helpcenter'] = max(0, (int) $row['total']);
@@ -887,6 +892,7 @@ final class HC_Operations_Console {
                  GROUP BY DATE(closed_at)",
                 $args
             ), ARRAY_A);
+            $trend_available['resolved']['helpcenter'] = empty($wpdb->last_error) && is_array($rows);
             foreach ((array) $rows as $row) {
                 $key = (string) ($row['bucket'] ?? '');
                 if (isset($days[$key])) $days[$key]['resolved']['helpcenter'] = max(0, (int) $row['total']);
@@ -898,12 +904,15 @@ final class HC_Operations_Console {
                  INNER JOIN (
                     SELECT ticket_id,MIN(created_at) AS first_reply_at
                     FROM {$hc_messages}
-                    WHERE sender_user_id=%d AND sender_type='agent'
+                    WHERE sender_type='agent'
                     GROUP BY ticket_id
                  ) first_reply ON first_reply.ticket_id=t.id
                  WHERE t.created_at>=%s AND t.created_at<%s
-                   AND first_reply.first_reply_at>=t.created_at",
-                array($agent_id, $start_at, $end_at)
+                   AND first_reply.first_reply_at>=t.created_at
+                   AND EXISTS (SELECT 1 FROM {$hc_messages} first_agent
+                       WHERE first_agent.ticket_id=t.id AND first_agent.sender_type='agent'
+                         AND first_agent.sender_user_id=%d AND first_agent.created_at=first_reply.first_reply_at)",
+                array($start_at, $end_at, $agent_id)
             ));
             $metrics['avg_response']['helpcenter'] = is_numeric($hc_response) ? (float) $hc_response : null;
             $hc_resolution = $wpdb->get_var($wpdb->prepare(
@@ -951,15 +960,18 @@ final class HC_Operations_Console {
                     $hck_owner_args
                 ), ARRAY_A);
                 if (empty($wpdb->last_error) && is_array($rows)) {
+                    $trend_available['handled']['hck'] = true;
                     foreach ($rows as $row) {
                         $key = (string) ($row['bucket'] ?? '');
                         if (isset($days[$key])) $days[$key]['handled']['hck'] = max(0, (int) $row['total']);
                     }
                 }
                 $metrics['handled']['hck'] = (int) $wpdb->get_var($wpdb->prepare(
-                    "SELECT COUNT(DISTINCT ticket_id) FROM {$hck_messages}
-                     WHERE user_id=%d AND is_admin=1 AND is_internal=0 AND is_system=0
-                       AND created_at>=%s AND created_at<%s",
+                    "SELECT COUNT(DISTINCT m.ticket_id) FROM {$hck_messages} m
+                     INNER JOIN {$hck_table} t ON t.id=m.ticket_id
+                     WHERE m.user_id=%d AND m.is_admin=1 AND m.is_internal=0 AND m.is_system=0
+                       AND m.created_at>=%s AND m.created_at<%s
+                       AND (t.merged_into IS NULL OR t.merged_into=0)",
                     $hck_owner_args
                 ));
 
@@ -969,13 +981,17 @@ final class HC_Operations_Console {
                      INNER JOIN (
                         SELECT ticket_id,MIN(created_at) AS first_reply_at
                         FROM {$hck_messages}
-                        WHERE user_id=%d AND is_admin=1 AND is_internal=0 AND is_system=0
+                        WHERE is_admin=1 AND is_internal=0 AND is_system=0
                         GROUP BY ticket_id
                      ) first_reply ON first_reply.ticket_id=t.id
                      WHERE t.created_at>=%s AND t.created_at<%s
                        AND first_reply.first_reply_at>=t.created_at
-                       AND (t.merged_into IS NULL OR t.merged_into=0)",
-                    array($agent_id, $start_at, $end_at)
+                       AND (t.merged_into IS NULL OR t.merged_into=0)
+                       AND EXISTS (SELECT 1 FROM {$hck_messages} first_agent
+                           WHERE first_agent.ticket_id=t.id AND first_agent.is_admin=1
+                             AND first_agent.is_internal=0 AND first_agent.is_system=0
+                             AND first_agent.user_id=%d AND first_agent.created_at=first_reply.first_reply_at)",
+                    array($start_at, $end_at, $agent_id)
                 ));
                 $metrics['avg_response']['hck'] = is_numeric($hck_response) ? (float) $hck_response : null;
 
@@ -1015,6 +1031,7 @@ final class HC_Operations_Console {
                      GROUP BY DATE(created_at)",
                     array($agent_id, $resolved_like, $closed_like, $start_at, $end_at)
                 ), ARRAY_A);
+                $trend_available['resolved']['hck'] = empty($wpdb->last_error) && is_array($rows);
                 foreach ((array) $rows as $row) {
                     $key = (string) ($row['bucket'] ?? '');
                     if (isset($days[$key])) $days[$key]['resolved']['hck'] = max(0, (int) $row['total']);
@@ -1103,7 +1120,8 @@ final class HC_Operations_Console {
             return $hours . 'h ' . (int) round($minutes % 60) . 'm';
         };
         $sum_metric = static function($values) {
-            return number_format_i18n((int) ($values['helpcenter'] ?? 0) + (int) ($values['hck'] ?? 0));
+            if (!is_numeric($values['helpcenter'] ?? null) || !is_numeric($values['hck'] ?? null)) return '—';
+            return number_format_i18n((int) $values['helpcenter'] + (int) $values['hck']);
         };
         $max_handled = 0;
         $max_resolved = 0;
