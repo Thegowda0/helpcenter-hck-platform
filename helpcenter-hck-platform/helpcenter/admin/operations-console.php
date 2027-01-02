@@ -593,20 +593,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-agent-profile-link:focus-visible{outline:2px solid #7d75d4;outline-offset:2px}
 .hcops-agent-admin-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
 @media(max-width:560px){.hcops-agent-admin-heading{align-items:flex-start;flex-direction:column}.hcops-agent-admin-heading>.hcops-agent-profile-link{max-width:100%;white-space:normal}}
-</style><style id="hcops-typography-icons-final">
-/* Support Operations is a standalone shell: scope readable typography and icon fonts here. */
-body.hcops-body{font-family:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif!important;font-size:14px!important;line-height:1.5!important;color:#1e293b!important}
-.hcops-app,.hcops-app *:not(i):not(svg):not(path){box-sizing:border-box;font-family:inherit}
-.hcops-app{font-size:13px!important;line-height:1.5!important}
-.hcops-app h1,.hcops-app h2,.hcops-app h3,.hcops-app h4,.hcops-app p,.hcops-app small,.hcops-app button,.hcops-app input,.hcops-app select,.hcops-app textarea{letter-spacing:normal}
-.hcops-app .hcops-nav button{font-size:12px!important;line-height:1.4!important}
-.hcops-app .hcops-nav i.fa-solid{font-family:"Font Awesome 7 Free","Font Awesome 6 Free"!important;font-weight:900!important;font-style:normal!important;display:inline-block;line-height:1;vertical-align:middle}
-.hcops-app i.fa-regular{font-family:"Font Awesome 7 Free","Font Awesome 6 Free"!important;font-weight:400!important;font-style:normal!important;display:inline-block;line-height:1;vertical-align:middle}
-.hcops-app i.fa-brands{font-family:"Font Awesome 7 Brands"!important;font-weight:400!important;font-style:normal!important;display:inline-block;line-height:1;vertical-align:middle}
-.hcops-app button,.hcops-app input,.hcops-app select,.hcops-app textarea{font-size:13px}
-.hcops-app .hcops-card p,.hcops-app .hcops-kpi small,.hcops-app .hcops-empty{font-size:12px;line-height:1.55}
-</style>
-</head>
+</style></head>
 <body class="hc-admin-body hcops-body">
 <div class="hcops-app" id="hc-support-command-center"
  data-initial-section="<?php echo esc_attr($hcops_initial_section); ?>"
@@ -2044,6 +2031,19 @@ window.hcAdmin = {
 .hcops-email-template-editor>summary .hcops-template-chevron{flex:0 0 auto!important;margin-left:auto!important}
 @media(max-width:900px){#hcops-workload-panel>.hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:560px){#hcops-workload-panel>.hcops-kpis{grid-template-columns:minmax(0,1fr)!important}.hcops-email-template-editor>summary{display:flex!important;align-items:center!important}}
+</style>
+<style id="hcops-typography-icons-final">
+/* Support Operations is a standalone shell: scope readable typography and icon fonts here. */
+body.hcops-body{font-family:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif!important;font-size:14px!important;line-height:1.5!important;color:#1e293b!important}
+.hcops-app,.hcops-app *:not(i):not(svg):not(path){box-sizing:border-box;font-family:inherit}
+.hcops-app{font-size:13px!important;line-height:1.5!important}
+.hcops-app h1,.hcops-app h2,.hcops-app h3,.hcops-app h4,.hcops-app p,.hcops-app small,.hcops-app button,.hcops-app input,.hcops-app select,.hcops-app textarea{letter-spacing:normal}
+.hcops-app .hcops-nav button{font-size:12px!important;line-height:1.4!important}
+.hcops-app .hcops-nav i.fa-solid{font-family:"Font Awesome 7 Free","Font Awesome 6 Free"!important;font-weight:900!important;font-style:normal!important;display:inline-block;line-height:1;vertical-align:middle}
+.hcops-app i.fa-regular{font-family:"Font Awesome 7 Free","Font Awesome 6 Free"!important;font-weight:400!important;font-style:normal!important;display:inline-block;line-height:1;vertical-align:middle}
+.hcops-app i.fa-brands{font-family:"Font Awesome 7 Brands"!important;font-weight:400!important;font-style:normal!important;display:inline-block;line-height:1;vertical-align:middle}
+.hcops-app button,.hcops-app input,.hcops-app select,.hcops-app textarea{font-size:13px}
+.hcops-app .hcops-card p,.hcops-app .hcops-kpi small,.hcops-app .hcops-empty{font-size:12px;line-height:1.55}
 </style>
 </body>
 </html>
