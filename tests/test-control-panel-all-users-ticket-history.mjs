@@ -40,7 +40,7 @@ assert.match(users, /get_edit_user_link\(\$user_id\)/,
   'user names must open the standard WordPress user profile editor');
 assert.match(users, /'total_users'[\s\S]*'hc_support_agent'[\s\S]*'hc_support_manager'/,
   'the user summary must count all WordPress accounts as well as support agents and managers');
-assert.match(users, /!\\$is_protected_user && \\(\\$is_agent xor \\$is_manager\\)/,
+assert.match(users, /!\$is_protected_user && \(\$is_agent xor \$is_manager\)/,
   'support role transitions must remain limited to support accounts and not affect administrators');
 assert.match(users, /replacement_manager_id/,
   'converting a manager must still require a safe team transfer target');
@@ -54,7 +54,7 @@ assert.match(profile, /Currently assigned work/,
   'the existing currently assigned work section must remain intact');
 assert.match(profile, /View all tickets/,
   'agent profiles must add a separate complete ticket-history section');
-assert.match(profile, /hcp-profile-history-table[\s\S]*history_ticket\['url'\][\s\S]*View ticket/,
+assert.match(profile, /history_ticket\['url'\][\s\S]*hcp-profile-history-table[\s\S]*\$history_url[\s\S]*View ticket/,
   'each history item must link directly to its HelpCenter or HCK ticket');
 assert.match(profile, /ticket_page[\s\S]*Previous[\s\S]*Next/,
   'ticket history must use normal paginated GET links');
