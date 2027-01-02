@@ -38,7 +38,7 @@ assert.match(users, /'orderby' => \$sort_by === 'id' \? 'ID' : \$sort_by/,
   'the numeric user-ID sort option must map to WordPress user-query syntax');
 assert.match(users, /get_edit_user_link\(\$user_id\)/,
   'user names must open the standard WordPress user profile editor');
-assert.match(users, /'total_users'[\s\S]*'hc_support_agent'[\s\S]*'hc_support_manager'/,
+assert.match(users, /'hc_support_agent'[\s\S]*'hc_support_manager'[\s\S]*'total_users'/,
   'the user summary must count all WordPress accounts as well as support agents and managers');
 assert.match(users, /!\$is_protected_user && \(\$is_agent xor \$is_manager\)/,
   'support role transitions must remain limited to support accounts and not affect administrators');
