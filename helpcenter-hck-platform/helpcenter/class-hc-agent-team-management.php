@@ -51,7 +51,7 @@ final class HC_Agent_Team_Management {
             user_id bigint(20) unsigned NOT NULL,
             product varchar(20) NOT NULL,
             is_excluded tinyint(1) NOT NULL DEFAULT 0,
-            reason varchar(500) NOT NULL DEFAULT '',
+            reason varchar(2000) NOT NULL DEFAULT '',
             expires_at datetime NULL,
             updated_by bigint(20) unsigned NOT NULL DEFAULT 0,
             updated_at datetime NOT NULL,

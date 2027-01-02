@@ -86,6 +86,8 @@ assert.match(teams, /const DB_VERSION = '1\.1\.0'/,
   'queue audit schema migration is versioned and runs through the existing installer');
 assert.match(teams, /actor_name varchar\(191\)[\s\S]*actor_email varchar\(191\)[\s\S]*comment text/,
   'audit rows retain acting manager name, email and comment independently of the live account');
+assert.match(teams, /reason varchar\(2000\) NOT NULL DEFAULT ''/,
+  'the existing queue reason column can retain the full mandatory manager comment without truncation');
 assert.match(teams, /queue_comment_required/,
   'the shared queue writer rejects changes without a manager comment');
 assert.match(teams, /START TRANSACTION[\s\S]*?queue_audit_failed[\s\S]*?COMMIT/,
