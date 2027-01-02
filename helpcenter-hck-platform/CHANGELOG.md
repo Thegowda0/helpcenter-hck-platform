@@ -1,47 +1,35 @@
-## Unreleased — Control Panel Settings
+## 0.2.75 — Control Panel, staff security and HCK data integrity
 
-- Connect the seven Control Panel Settings routes to real server-rendered pages for General, Assignment, Team, Availability, Notifications, Security and Advanced settings.
-- Add nonce-protected standard POST saves for configurable settings, with InnoDB checks, transaction boundaries, read-after-write verification and HCK settings-cache invalidation.
-- Reuse existing HelpCenter and HCK settings stores; keep HelpCenter/HCK auto-assignment, email notifications, attachment policy and lifecycle settings independent where the underlying platform already separates them.
-- Add General controls for existing HCK branding and HelpCenter conversation context/fallback polling; add Assignment controls for routing strategy, independent product auto-assignment, queue aging, shared cooldown, handoff policy and HelpCenter default capacity.
-- Add Notifications controls for shared agent sound/browser alerts, HelpCenter follow-up recipients and HCK email settings; validate sound, volume and email inputs.
-- Add Security controls for HelpCenter conversation sharing, per-file limits, private attachment retention/cleanup and the HCK file size/extension allow-list. Blocked executable extensions remain filtered through the existing denylist.
-- Add Advanced HCK automatic-close/reminder/reopen-window controls with validation that reminders precede automatic closure.
-- Make Team and Availability settings pages display the existing enforced team/presence policies and live counts, with direct links to the actual manager, Agent Directory and workload controls instead of inventing unsupported global settings.
-- Add regression coverage for settings routes, request handling, transactional persistence, independent product settings, validation and no-AJAX page actions.
+### Control Panel and support operations
+- Add the server-rendered `/control-panel/` workspace with direct routes for Overview, Create Account, Agent Directory, Teams & Management, Announcements, Bug Reports, Users & Roles and Settings.
+- Provide ordinary GET navigation and nonce-protected POST mutations rather than AJAX navigation or AJAX data actions. Remove the obsolete `#hc-ai-tab-knowledge` fragment from Support Agent URLs.
+- Add agent and manager account workflows using the existing WordPress identities and support roles. Agent creation requires a manager assignment; login identifiers and secure account setup are generated automatically.
+- Add the Agent Directory, individual profiles, manager relationships, team transfers, role transitions, manager safeguards, product queue participation and administrator-only account-security actions.
+- Connect team performance, workload, announcement, bug-report and Overview pages to the existing staff, team, queue, communication and report records. Apply manager/team scoping before result limits and at write time.
+- Connect all seven Settings pages with validated, transactional, read-after-write-verified updates. Preserve the existing separate HelpCenter and HCK settings stores and independent product capacity rules.
 
-## Unreleased — Control Panel Teams & Management
+### Staff lifecycle and permissions
+- Harden manager creation, assignment, promotion, demotion, deletion and external WordPress role transitions with row locks, checked transactions, audit records and safe direct-report reassignment.
+- Prevent manager deletion and agent assignment races, prevent duplicate cleanup callbacks and avoid nested transaction cleanup.
+- Apply exact audience and ownership checks to manager communications and bug-report actions; surface database failures instead of silently presenting incomplete lists.
+- Preserve existing ticket ownership, conversation ownership, staff identities, queues and operational records.
 
-- Connect the Managers List, Team Performance and Team Workload routes to server-rendered views backed by the existing WordPress support roles, manager relationship records and assignment summaries.
-- Scope every manager-facing team view to the signed-in manager's direct reports; administrators can filter across support managers and administrator fallback teams.
-- Display separate HelpCenter and HCK Ticket workload, capacity, resolved counts and queue exclusions without combining the two products' limits.
-- Add standard GET team/search filters and nonce-protected POST capacity edits through the shared Agent Directory action handler. Unverified capacity values are shown as unavailable and are not submitted as guessed defaults.
-- Link team members to their individual Agent Directory profiles; existing ticket and conversation ownership remains untouched.
+### HCK guest access and credential security
+- Make guest OTP claims single-use and transactionally coupled to ticket ownership, guest sessions and audit records.
+- Revoke stale guest sessions and sibling OTP links when an account claims a ticket. Bind guest credentials to the current ticket ownership and customer email.
+- Permanently invalidate stale tokens when a ticket is merged, becomes account-owned, disappears or changes email; revalidate cached chat links before reuse.
+- Add bounded daily cleanup of expired guest sessions and OTP records, with indexed expiry fields and continuation scheduling. Preserve merged-ticket read-only history and customer records.
 
-## Unreleased — Control Panel Agent Directory
+### Attachments and Cloudflare consistency
+- Commit HCK attachment deletion and Cloudflare tombstone enqueue atomically, with rollback and retry-safe cleanup.
+- Defer physical upload cleanup until the owning database transaction has rolled back, preserving previously staged uploads.
+- Require durable Cloudflare outbox enqueue for attachment linking when live mirroring is enabled; failed enqueue aborts the parent ticket/reply transaction.
+- Include HelpCenter-to-HCK conversion snapshots, copied messages, attachments, conversion notice and outbox events in the conversion transaction. Verify expected outbox records after ambiguous commits.
+- Keep MySQL-only installations working without requiring Cloudflare mirror events.
 
-- Add server-rendered Agent Directory and individual agent profile routes, with GET filters for identity, availability, manager, product queue participation and capacity state.
-- Add manager-team scoping, profile links, independent HelpCenter/HCK workload summaries, manager reassignment and standard nonce-protected POST controls for availability, capacity, queue participation and administrator-only account-security actions.
-- Reuse the existing queue exclusion persistence and audit service; excluding an agent from a product queue does not alter availability or existing assignments.
-- Load the saved HelpCenter capacity map when rendering the directory fallback and retain assigned administrator fallback managers in the profile manager selector.
-- Add regression coverage for direct routes, scoped access, separate product data and standard request handling.
-
-## Unreleased — Control Panel staff accounts and roles
-
-- Add server-rendered Create Account and Users & Roles pages to the Control Panel. New agent creation asks only for the agent's name, work email and one mandatory manager assignment; login ID and a secure temporary password are generated automatically.
-- Add standard WordPress POST handlers with nonce and administrator-capability checks for creating agents, creating Support Manager accounts and changing support roles.
-- Create managers as existing WordPress users with the established `hc_support_manager` role; do not create a parallel account or team store. WordPress sends the manager's one-time account setup email.
-- Extract a shared agent-creation service so the legacy agent endpoint and new server-rendered form use the same account validation, manager assignment, HelpCenter capacity default and invitation-email logic.
-- Extract the safe support-role transition service. Promoting an agent reuses the existing Support Manager role; converting a manager to an agent requires a replacement manager and transfers all direct reports before the role change commits.
-- Keep Administrator accounts separate and protected from the Support Agent/Support Manager role controls.
-
-## Unreleased — Control Panel foundation
-
-- Add the new server-rendered Control Panel at `/control-panel/` with separate Overview, Create Account, Agent Directory, Teams & Management, Announcements, Bug Reports, Users & Roles, and Settings routes.
-- Replace the old Support Agents navigation entry with Control Panel and redirect legacy agent-administration pages to the new Agent Directory route.
-- Use ordinary path navigation and GET page requests in the Control Panel shell; no AJAX navigation or AJAX data actions are included in the new workspace.
-- Remove the legacy `#hc-ai-tab-knowledge` fragment when opening Support Agent routes without changing their normal path/query route or making a network request.
-- Add route, navigation, no-AJAX, and legacy-fragment regression coverage.
+### Validation
+- Extend the plugin regression suite for Control Panel routes, account and manager lifecycle, permissions, communications, guest credential rotation/cleanup, attachment rollback, tombstones, outbox enqueue and conversion integrity.
+- The exact release-candidate source passed the PHP syntax and regression suite, JavaScript syntax and regression suite, Cloudflare live-data/tombstone tests, Worker configuration, source-tree checks and plugin ZIP packaging in CI.
 
 ## 0.2.74 — Integrated Support Agent teams and queue participation
 
