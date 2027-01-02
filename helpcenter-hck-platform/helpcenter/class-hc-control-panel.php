@@ -2798,6 +2798,17 @@ final class HC_Control_Panel {
      */
     private static function overview_team_distribution($agents, $is_admin) {
         $teams = array();
+        if (!$is_admin) {
+            $viewer = wp_get_current_user();
+            if ($viewer && $viewer->ID) {
+                $teams[(int) $viewer->ID] = array(
+                    'id' => (int) $viewer->ID,
+                    'name' => (string) ($viewer->display_name ?: $viewer->user_login),
+                    'agents' => 0, 'online' => 0, 'helpcenter' => 0, 'hck' => 0,
+                    'helpcenter_known' => true, 'hck_known' => true,
+                );
+            }
+        }
         if ($is_admin && class_exists('HC_Agent_Team_Management')) {
             foreach ((array) HC_Agent_Team_Management::get_manager_options(0, true) as $manager) {
                 $manager_id = absint($manager['id'] ?? 0);
@@ -3035,8 +3046,8 @@ final class HC_Control_Panel {
                     <option value="month" <?php selected($period, 'month'); ?>>This month</option>
                     <option value="custom" <?php selected($period, 'custom'); ?>>Custom range</option>
                 </select></label>
-                <label><span>From</span><input type="date" name="start_date" value="<?php echo esc_attr($start_date); ?>" <?php disabled($period !== 'custom'); ?>></label>
-                <label><span>To</span><input type="date" name="end_date" value="<?php echo esc_attr($end_date); ?>" <?php disabled($period !== 'custom'); ?>></label>
+                <label><span>From</span><input type="date" name="start_date" value="<?php echo esc_attr($start_date); ?>"></label>
+                <label><span>To</span><input type="date" name="end_date" value="<?php echo esc_attr($end_date); ?>"></label>
                 <button type="submit" class="hcp-small-button"><i class="fa-solid fa-filter" aria-hidden="true"></i> Apply</button>
             </form>
         </section>
