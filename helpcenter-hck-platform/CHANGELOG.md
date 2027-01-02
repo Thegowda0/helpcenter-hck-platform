@@ -1,3 +1,21 @@
+## 0.2.77 — Control Panel recovery, WordPress users and ticket history
+
+### Control Panel navigation and presentation
+- Refresh the Control Panel rewrite-map version on existing installations and add request-path recovery for nested Control Panel routes when a cached/stale rewrite query variable is missing.
+- Keep Overview from silently rendering blank when its service class is unavailable; display a clear operational error instead.
+- Normalize Control Panel and Support Operations typography, input/table text and Font Awesome font-family/weight declarations, including icon pseudo-elements, to protect the standalone workspaces from theme CSS overrides.
+
+### WordPress users and agent ticket history
+- Replace the Support Agent/Manager-only Users & Roles listing with a paginated WordPress user directory containing all registered roles, search by username/name/email, role filters, sort field/direction and standard user-profile links.
+- Preserve support-role promotion/demotion safeguards: ordinary WordPress accounts do not receive support role mutations, administrators remain protected, and manager conversion still requires a valid team-transfer destination.
+- Add a separate paginated “View all tickets” section to canonical agent profiles without changing “Currently assigned work”.
+- Include HelpCenter and HCK tickets across active, resolved and closed statuses when current assignment, closure ownership, agent-authored messages or retained agent action logs establish the relationship. Each result opens the matching native ticket route.
+- Enforce manager team scope in the history service and fail closed on query errors. Historical assignments that predate all retained assignment/message/action evidence cannot be reconstructed.
+
+### Validation
+- Add regression coverage for route recovery, WordPress-wide user listing/sorting, protected role transitions, profile ticket history, direct ticket links and the standalone typography/icon fixes.
+- Keep navigation on ordinary GET routes and mutations on the existing nonce-protected POST actions.
+ 
 ## 0.2.76 — Queue governance, account history and responsive Control Panel
 
 ### Queue participation and agent safety
