@@ -288,12 +288,12 @@ function hck_run_maintenance() {
 
     }
 
-    // ---- 3. Expired guest credentials ----
+    // Expired guest credentials (bounded batch).
     // Sessions and OTP links stop authorizing access at expiry; this removes
     // their dead bearer-credential rows without touching ticket history.
     hck_run_expired_guest_credential_cleanup_batch();
 
-    // ---- 4. Orphan uploads (never attached to a message) ----
+        // ---- 3. Orphan uploads (never attached to a message) ----
     // Use the same lease-protected cleanup path as the administrator action.
     // This covers ticket-bound staged uploads too and never drops a row after
     // an R2/local deletion error.
