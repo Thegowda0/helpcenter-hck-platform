@@ -1107,7 +1107,7 @@ final class HC_Operations_Console {
             $followup_count = $wpdb->get_var($wpdb->prepare(
                 "SELECT COUNT(*)
                  FROM {$links} l INNER JOIN {$hck_table} t ON t.id=l.hck_ticket_id
-                 WHERE {$owner_sql}=%d AND t.created_at>=%s AND t.created_at<%s
+                 WHERE l.converted_by=%d AND t.created_at>=%s AND t.created_at<%s
                    AND (t.merged_into IS NULL OR t.merged_into=0)",
                 $hck_owner_args
             ));
@@ -1245,7 +1245,7 @@ final class HC_Operations_Console {
             <div class="hc-ap-kpis">
                 <article class="hc-ap-kpi"><span>Tickets handled · selected period</span><strong><?php echo $sum_metric($metrics['handled']); ?></strong><small>HC <?php echo number_format_i18n($metrics['handled']['helpcenter']); ?> · HCK <?php echo number_format_i18n($metrics['handled']['hck']); ?></small></article>
                 <article class="hc-ap-kpi"><span>Tickets resolved · selected period</span><strong><?php echo $sum_metric($metrics['resolved']); ?></strong><small>HC <?php echo number_format_i18n($metrics['resolved']['helpcenter']); ?> · HCK <?php echo number_format_i18n($metrics['resolved']['hck']); ?></small></article>
-                <article class="hc-ap-kpi"><span>Follow-up tickets</span><strong><?php echo $metrics['followups'] === null ? '—' : number_format_i18n($metrics['followups']); ?></strong><small>Linked HCK follow-ups created in period, grouped by current owner</small></article>
+                <article class="hc-ap-kpi"><span>Follow-up tickets</span><strong><?php echo $metrics['followups'] === null ? '—' : number_format_i18n($metrics['followups']); ?></strong><small>Linked HCK follow-ups converted by you in the selected period</small></article>
                 <article class="hc-ap-kpi"><span>Overdue tickets · HCK</span><strong><?php echo $metrics['overdue_hck'] === null ? '—' : number_format_i18n($metrics['overdue_hck']); ?></strong><small>Current open tickets with a breached first response or resolution target</small></article>
                 <article class="hc-ap-kpi"><span>Current assignments</span><strong><?php echo $current_assignments_total === null ? '—' : number_format_i18n($current_assignments_total); ?></strong><small>HC <?php echo $product_metric($metrics['current']['helpcenter']); ?> · HCK <?php echo $product_metric($metrics['current']['hck']); ?></small></article>
             </div>
