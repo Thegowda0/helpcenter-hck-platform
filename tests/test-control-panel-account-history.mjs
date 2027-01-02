@@ -4,6 +4,7 @@ import fs from 'node:fs';
 const read = (file) => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const root = 'helpcenter-hck-platform/';
 const team = read(root + 'helpcenter/class-hc-agent-team-management.php');
+const portal = read(root + 'helpcenter/class-hc-agent-portal.php');
 const controlPanel = read(root + 'helpcenter/class-hc-control-panel.php');
 const shell = read(root + 'helpcenter/admin/control-panel.php');
 const live = read(root + 'helpcenter/assets/js/hc-control-panel-live-directory.js');
@@ -67,5 +68,20 @@ assert.match(live, /rows\.replaceChildren\(fragment\)/,
   'historical row content is rendered using text nodes, not HTML injection');
 assert.doesNotMatch(live, /innerHTML\s*=/,
   'untrusted historical account data is never interpolated as HTML');
+
+assert.match(team, /if \(isset\(self::\$deleted_user_snapshots\[\$id\]\)\) return/,
+  'the first pre-delete status snapshot is preserved when WordPress later fires its delete hook');
+const managerDelete = team.slice(team.indexOf('public static function delete_manager_account('), team.indexOf('public static function admin_action('));
+assert.ok(managerDelete.indexOf('self::capture_deleted_user_snapshot($manager_id, 0, $manager)') >= 0
+  && managerDelete.indexOf('self::capture_deleted_user_snapshot($manager_id, 0, $manager)') < managerDelete.indexOf('HC_Agent_Portal::force_logout_agent_account('),
+  'manager deletion captures last availability before forced logout');
+const singleDelete = portal.slice(portal.indexOf('public static function delete_support_agent_account('), portal.indexOf('public static function bulk_delete_agents('));
+assert.ok(singleDelete.indexOf('capture_deleted_user_snapshot($agent_id, 0, $user)') >= 0
+  && singleDelete.indexOf('capture_deleted_user_snapshot($agent_id, 0, $user)') < singleDelete.indexOf('self::force_logout_agent_account('),
+  'single-agent deletion captures last availability before forced logout');
+const bulkDelete = portal.slice(portal.indexOf('public static function bulk_delete_agents('), portal.indexOf('public static function search_agents('));
+assert.ok(bulkDelete.indexOf('capture_deleted_user_snapshot($id, 0, $user)') >= 0
+  && bulkDelete.indexOf('capture_deleted_user_snapshot($id, 0, $user)') < bulkDelete.indexOf('$released=self::force_logout_agent_account('),
+  'bulk-agent deletion captures last availability before forced logout');
 
 console.log('PASS: deleted support account archive, manager scope, live previous-user section and responsive history table');

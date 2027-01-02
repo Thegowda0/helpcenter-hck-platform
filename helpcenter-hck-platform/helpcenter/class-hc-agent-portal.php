@@ -5669,6 +5669,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             return new WP_Error('self_delete_forbidden', 'You cannot delete the account you are currently using.');
         }
 
+        if (class_exists('HC_Agent_Team_Management')) {
+            HC_Agent_Team_Management::capture_deleted_user_snapshot($agent_id, 0, $user);
+        }
         $released = self::force_logout_agent_account(
             $agent_id,
             $actor_id,
@@ -5737,6 +5740,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $deleted++;
                 $deleted_ids[]=$id;
                 continue;
+            }
+            if (class_exists('HC_Agent_Team_Management')) {
+                HC_Agent_Team_Management::capture_deleted_user_snapshot($id, 0, $user);
             }
             $released=self::force_logout_agent_account(
                 $id,

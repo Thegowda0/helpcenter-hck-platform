@@ -1308,6 +1308,10 @@ final class HC_Agent_Team_Management {
             return new WP_Error('manager_delete_check_commit_failed', 'The manager team check could not be completed safely. The account was not deleted.');
         }
 
+        // Capture the actual pre-removal availability before secure logout changes
+        // presence to Forced logout. Persist this snapshot only after deletion succeeds.
+        self::capture_deleted_user_snapshot($manager_id, 0, $manager);
+
         // Run the existing logout/release workflow outside the database transaction.
         // It has its own persistence and realtime operations and must not be nested.
         $released = HC_Agent_Portal::force_logout_agent_account(
@@ -1837,6 +1841,9 @@ final class HC_Agent_Team_Management {
         global $wpdb;
         $id = absint($user_id);
         if (!$id) return;
+        // Preserve the first pre-removal state when plugin flows snapshot before
+        // forced logout and WordPress later fires delete_user.
+        if (isset(self::$deleted_user_snapshots[$id])) return;
         if (!is_object($user) || empty($user->ID)) $user = get_userdata($id);
         if (!$user || (int) $user->ID !== $id) return;
         $roles = array_values(array_unique(array_map('sanitize_key', (array) ($user->roles ?? array()))));
