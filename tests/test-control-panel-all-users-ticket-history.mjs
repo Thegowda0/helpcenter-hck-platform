@@ -12,7 +12,8 @@ const operations = read('helpcenter-hck-platform/helpcenter/class-hc-operations-
 assert.match(rewrite, /control-panel-shell-[0-9]+/,
   'existing installations must refresh the Control Panel rewrite map after the route repair');
 assert.match(shell, /wp_parse_url\(home_url\('\/control-panel\/'\)[\s\S]*\$cp_request_path === \$cp_base_path[\s\S]*\$cp_route = ''/,
-  'nested routes must recover from the request path if WordPress drops the custom query variable');
+assert.match(shell, /count\(\$cp_segments\) === 3[\s\S]*\$cp_segments\[2\] === 'tickets'[\s\S]*render_agent_ticket_history/,
+  'the root and nested Control Panel routes must be recovered from the canonical request path');
 assert.match(shell, /HC_Control_Panel::render_overview\(\)[\s\S]*?The Control Panel service did not load/,
   'the Overview must show a clear fail-state instead of silently rendering an empty content area');
 assert.match(shell, /hcp-control-panel-typography-icons-final[\s\S]*?Font Awesome 7 Free/,
@@ -63,6 +64,10 @@ const historyPageStart = panel.indexOf('public static function render_agent_tick
 const historyPageEnd = panel.indexOf('private static function render_agent_directory_profile(', historyPageStart);
 assert.ok(historyPageStart >= 0 && historyPageEnd > historyPageStart, 'dedicated agent ticket history page renderer exists');
 const historyPage = panel.slice(historyPageStart, historyPageEnd);
+const historyStart = operations.indexOf('public static function agent_all_tickets(');
+const historyEnd = operations.indexOf('private static function tickets($days)', historyStart);
+assert.ok(historyStart >= 0 && historyEnd > historyStart, 'agent all-ticket history service exists');
+const history = operations.slice(historyStart, historyEnd);
 assert.match(historyPage, /method="get"[\s\S]*name="search"[\s\S]*name="product"[\s\S]*name="status"[\s\S]*name="priority"[\s\S]*name="date_from"[\s\S]*name="date_to"/,
   'dedicated page must provide GET search and product, status, priority and date filters');
 assert.match(historyPage, /hcp-profile-history-table[\s\S]*history_ticket\['url'\][\s\S]*Open ticket/,
