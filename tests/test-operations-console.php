@@ -365,8 +365,11 @@ hc_ops_check(
     && strpos($ui, 'Priority pressure') !== false
     && strpos($ui, 'function renderDashboardCharts(charts)') !== false
     && strpos($ui, 'id="hcops-overview-range"') !== false
-    && strpos($ui, 'id="hcops-agent-detail-search"') !== false,
-    'Support Operations dashboard renders trend, donut and priority charts and offers agent search with a shared reporting range'
+    && strpos($ui, 'data-agent-directory-url=') !== false
+    && strpos($ui, 'function agentProfileUrl(agentId)') !== false
+    && strpos($ui, 'View full profile') !== false
+    && strpos($ui, 'Agent Directory &amp; Profiles') !== false,
+    'Support Operations retains the trend, donut and priority dashboard with a shared reporting range and links agent profiles to the canonical Control Panel directory'
 );
 hc_ops_check(
     strpos($ui, 'home_url(\'/ticket/admin/\')') !== false
