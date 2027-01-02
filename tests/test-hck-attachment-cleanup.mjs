@@ -21,7 +21,11 @@ assert.match(database, /cleanup_token VARCHAR\(64\) NOT NULL DEFAULT ''/, 'attac
 assert.match(cleanup, /SET cleanup_status='deleting',cleanup_token=%s,cleanup_started_at=%s/, 'cleanup atomically claims stale uploads');
 assert.match(cleanup, /message_id=0 AND created_at < %s/, 'cleanup only claims aged unlinked attachments');
 assert.match(cleanup, /cleanup_started_at IS NULL OR cleanup_started_at < %s/, 'abandoned cleanup leases can be recovered');
-assert.match(cleanup, /cleanup_status='deleting' AND cleanup_token=%s/, 'final row deletion uses the exact claim token');
+const finalizeStart = files.indexOf('function hck_finalize_orphan_attachment_delete(');
+const finalizeEnd = files.indexOf('function hck_cleanup_orphan_attachment_batch(', finalizeStart);
+assert.ok(finalizeStart >= 0 && finalizeEnd > finalizeStart, 'atomic attachment row/tombstone finalizer exists');
+const finalize = files.slice(finalizeStart, finalizeEnd);
+assert.match(finalize, /cleanup_status='deleting' AND cleanup_token=%s/, 'final row deletion uses the exact claim token');
 assert.match(cleanup, /if \(\$references === 0\)/, 'shared files are retained while another row references them');
 assert.match(files, /function hck_attachment_storage_operation_lock_name\(\$att\)/, 'shared physical paths and R2 keys have a deterministic lock identity');
 assert.match(files, /hck_object_' \. substr\(hash\('sha256', \$identity\), 0, 48\)/, 'object lock names stay within MySQL named-lock length limits');
@@ -35,7 +39,17 @@ assert.match(cleanup, /\$r2_deleted\s*=\s*hck_r2_delete_object\(\$r2_key\)/, 'R2
 assert.ok(cleanup.indexOf('hck_r2_untrack_staged($r2_key)') > cleanup.indexOf('hck_r2_delete_object($r2_key)'), 'R2 tracker rows are retired only after physical object deletion succeeds');
 assert.match(cleanup, /if \(is_wp_error\(\$r2_deleted\)\)[\s\S]*?hck_release_attachment_cleanup_claim/, 'R2 deletion failure releases the claim and preserves the row');
 assert.match(cleanup, /Refused unresolved local attachment path/, 'invalid or unresolved local paths are retained for diagnosis');
-assert.match(cleanup, /hck_cf_live_enqueue_tombstone\('hck_attachment'/, 'removed MySQL rows create D1 tombstones');
+assert.match(finalize, /hck_cf_live_enqueue_tombstone\('hck_attachment'/, 'removed MySQL rows create D1 tombstones');
+assert.match(finalize, /hck_attachment[^\n]*hck_cf_live_outbox_table|hck_cf_live_outbox_table\(\)/, 'Cloudflare outbox is included in attachment deletion readiness checks');
+assert.match(finalize, /SHOW TABLE STATUS WHERE Name = %s[\s\S]*!== 'innodb'/, 'attachment and outbox tables must both be InnoDB for atomic deletion');
+const transactionalDelete = finalize.lastIndexOf('$wpdb->query($delete_sql)');
+assert.ok(finalize.indexOf("START TRANSACTION") < finalize.indexOf("hck_cf_live_enqueue_tombstone('hck_attachment'") && finalize.indexOf("hck_cf_live_enqueue_tombstone('hck_attachment'") < transactionalDelete && transactionalDelete < finalize.indexOf("$wpdb->query('COMMIT')"), 'tombstone is inserted before row deletion inside the same transaction');
+assert.match(finalize, /if \(!\$live_enabled\)[\s\S]*\$wpdb->query\(\$delete_sql\)/, 'MySQL-only cleanup keeps the existing direct-delete path');
+assert.match(finalize, /SELECT id FROM \{\$table\} WHERE id=%d LIMIT 1[\s\S]*SELECT record_type,record_id,payload_json FROM \{\$outbox\} WHERE id=%d LIMIT 1/, 'ambiguous commits verify both source-row removal and the exact durable tombstone outbox row');
+assert.match(cleanup, /hck_finalize_orphan_attachment_delete\(\$table, \$row, \$id, \$token\)/, 'cleanup finalizes each row through the atomic mirror helper');
+assert.match(cleanup, /if \(!hck_finalize_orphan_attachment_delete\([\s\S]*?hck_release_attachment_cleanup_claim\(\$table, \$id, \$token\)/, 'failed finalization releases the lease so the missing physical object can be retried promptly');
+assert.match(finalize, /wp_schedule_single_event\(time\(\) \+ 15, 'hck_cf_live_flush_outbox'\)/, 'a committed tombstone explicitly schedules the durable outbox flusher');
+assert.doesNotMatch(cleanup, /hck_cf_live_enqueue_tombstone/, 'cleanup no longer queues tombstones after the source row has already been deleted');
 
 const failedUploadStart = ajax.indexOf('function hck_cleanup_failed_agent_upload_file(');
 const failedUploadEnd = ajax.indexOf('\n    }\n}', failedUploadStart) + 6;

@@ -378,6 +378,114 @@ function hck_release_attachment_cleanup_claim($table, $id, $token) {
     ));
 }
 
+/**
+ * Delete an orphan attachment row and, when Cloudflare live sync is enabled,
+ * commit its D1 tombstone to the durable outbox in the same MySQL transaction.
+ *
+ * The physical object has already been removed under the attachment and
+ * storage locks. If this transaction fails, the claimed row remains available
+ * for the existing lease-recovery retry.
+ */
+function hck_finalize_orphan_attachment_delete($table, $row, $id, $token) {
+    global $wpdb;
+    $delete_sql = $wpdb->prepare(
+        "DELETE FROM {$table}
+         WHERE id=%d AND message_id=0 AND cleanup_status='deleting' AND cleanup_token=%s",
+        $id,
+        $token
+    );
+
+    $live_enabled = function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled();
+    if (!$live_enabled) {
+        $wpdb->last_error = '';
+        $deleted = $wpdb->query($delete_sql);
+        return $deleted === 1 && empty($wpdb->last_error);
+    }
+
+    if (!function_exists('hck_cf_live_install')
+        || !function_exists('hck_cf_live_outbox_table')
+        || !function_exists('hck_cf_live_enqueue_tombstone')
+        || !function_exists('hck_cf_live_disable_reads_after_enqueue_failure')) {
+        error_log('[HCK Attachments] Cloudflare tombstone helpers are unavailable; orphan row was retained.');
+        return false;
+    }
+
+    // Run any required one-time outbox schema installation before opening the
+    // transaction: dbDelta may issue DDL and implicitly commit on MySQL.
+    hck_cf_live_install();
+    $outbox = hck_cf_live_outbox_table();
+    foreach (array($table, $outbox) as $transaction_table) {
+        $wpdb->last_error = '';
+        $status = $wpdb->get_row($wpdb->prepare(
+            'SHOW TABLE STATUS WHERE Name = %s',
+            $transaction_table
+        ));
+        if (!empty($wpdb->last_error) || !$status || strtolower((string)($status->Engine ?? '')) !== 'innodb') {
+            error_log('[HCK Attachments] Cloudflare-synced orphan deletion skipped because attachment/outbox storage is not transaction-ready.');
+            return false;
+        }
+    }
+
+    if ($wpdb->query('START TRANSACTION') === false) {
+        error_log('[HCK Attachments] Could not start the attachment/tombstone transaction for row ' . $id . '.');
+        return false;
+    }
+
+    // The outbox insert is intentionally before the source-row delete but is
+    // invisible to the flusher until COMMIT. A rollback therefore preserves
+    // both the source row and the absence of a D1 delete event.
+    $tombstone_id = hck_cf_live_enqueue_tombstone('hck_attachment', $id, (string)($row->ticket_id ?? ''), $id);
+    if (!is_numeric($tombstone_id) || (int)$tombstone_id <= 0) {
+        $wpdb->query('ROLLBACK');
+        hck_cf_live_disable_reads_after_enqueue_failure('hck_attachment', $id, 'Atomic attachment tombstone enqueue failed');
+        return false;
+    }
+
+    $wpdb->last_error = '';
+    $deleted = $wpdb->query($delete_sql);
+    if ($deleted !== 1 || !empty($wpdb->last_error)) {
+        $error = (string)$wpdb->last_error;
+        $wpdb->query('ROLLBACK');
+        if ($error !== '') error_log('[HCK Attachments] Could not delete orphan row ' . $id . '; tombstone transaction rolled back: ' . $error);
+        return false;
+    }
+
+    $committed = $wpdb->query('COMMIT');
+    if ($committed !== false) {
+        if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 15, 'hck_cf_live_flush_outbox');
+        return true;
+    }
+
+    // A lost COMMIT response is resolved with both durable markers. If they
+    // cannot be checked, disable D1 reads instead of exposing a divergent mirror.
+    $wpdb->query('ROLLBACK');
+    $wpdb->last_error = '';
+    $source_row = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE id=%d LIMIT 1", $id));
+    $source_error = (string)$wpdb->last_error;
+    $wpdb->last_error = '';
+    $outbox_row = $wpdb->get_row($wpdb->prepare(
+        "SELECT record_type,record_id,payload_json FROM {$outbox} WHERE id=%d LIMIT 1",
+        (int)$tombstone_id
+    ));
+    $outbox_error = (string)$wpdb->last_error;
+    $payload = $outbox_row ? json_decode((string)$outbox_row->payload_json, true) : null;
+    $tombstone_persisted = $outbox_row
+        && (string)$outbox_row->record_type === 'hck_attachment'
+        && (string)$outbox_row->record_id === (string)$id
+        && is_array($payload)
+        && (string)($payload['__cf_operation'] ?? '') === 'delete';
+
+    if ($source_error === '' && $outbox_error === '' && !$source_row && $tombstone_persisted) {
+        if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 15, 'hck_cf_live_flush_outbox');
+        return true;
+    }
+    if ($source_error !== '' || $outbox_error !== '' || (!$source_row && !$tombstone_persisted) || ($source_row && $tombstone_persisted)) {
+        hck_cf_live_disable_reads_after_enqueue_failure('hck_attachment', $id, 'Attachment deletion/tombstone commit could not be confirmed');
+        error_log('[HCK Attachments] Attachment/tombstone commit is ambiguous for row ' . $id . '; D1 reads were disabled.');
+    }
+    return false;
+}
+
 function hck_cleanup_orphan_attachment_batch($limit = 500, $cutoff = '') {
     global $wpdb;
 
@@ -557,24 +665,15 @@ function hck_cleanup_orphan_attachment_batch($limit = 500, $cutoff = '') {
 
                 // Keep the storage lock through row deletion so a second cleaner
                 // rechecks references only after this row is actually gone.
-                $wpdb->last_error = '';
-                $row_deleted = $wpdb->query($wpdb->prepare(
-                    "DELETE FROM {$table}
-                     WHERE id=%d AND message_id=0 AND cleanup_status='deleting' AND cleanup_token=%s",
-                    $id,
-                    $token
-                ));
-                if ($row_deleted !== 1) {
+                if (!hck_finalize_orphan_attachment_delete($table, $row, $id, $token)) {
+                    // Restore the claim immediately so the failed physical-file
+                    // cleanup can be retried by the existing scheduled batch.
+                    hck_release_attachment_cleanup_claim($table, $id, $token);
                     $failed++;
-                    error_log('[HCK Attachments] Could not delete claimed orphan row ' . $id . ': ' . $wpdb->last_error);
                     continue;
                 }
 
                 $deleted++;
-                if (function_exists('hck_cf_live_enqueue_tombstone')) {
-                    $tombstone = hck_cf_live_enqueue_tombstone('hck_attachment', $id, (string) $row->ticket_id, $id);
-                    if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && !$tombstone) $failed++;
-                }
             } finally {
                 hck_release_attachment_storage_operation_lock($storage_lock_name);
             }
