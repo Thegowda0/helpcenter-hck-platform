@@ -96,6 +96,8 @@ assert.match(controlPanel, /name="comment"[^>]*required/,
   'the Control Panel requires a manager comment for exclusion and restoration');
 assert.match(controlPanel, /Queue Participation History/,
   'individual agent profiles show queue participation history and comments');
+assert.match(controlPanel, /queue_history_page[\s\S]*?queue_history_per_page[\s\S]*?LIMIT %d OFFSET %d/,
+  'the complete queue audit history is available through ordinary GET pagination');
 assert.match(teams, /comment:reason\?reason\.value:''/,
   'legacy manager queue actions include the required comment payload');
 

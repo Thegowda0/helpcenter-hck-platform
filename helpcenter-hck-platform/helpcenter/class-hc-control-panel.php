@@ -628,10 +628,22 @@ final class HC_Control_Panel {
             <?php
                 global $wpdb;
                 $queue_audit_table = $wpdb->prefix . 'hc_agent_team_audit';
-                $queue_history = $wpdb->get_results($wpdb->prepare(
-                    "SELECT * FROM {$queue_audit_table} WHERE subject_id=%d AND action_key IN ('queue_helpcenter','queue_hck') ORDER BY id DESC LIMIT 25",
+                $queue_history_page = max(1, absint($_GET['queue_history_page'] ?? 1));
+                $queue_history_per_page = 25;
+                $queue_history_total = (int) $wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$queue_audit_table} WHERE subject_id=%d AND action_key IN ('queue_helpcenter','queue_hck')",
                     $id
                 ));
+                $queue_history_pages = max(1, (int) ceil($queue_history_total / $queue_history_per_page));
+                if ($queue_history_page > $queue_history_pages) $queue_history_page = $queue_history_pages;
+                $queue_history_offset = ($queue_history_page - 1) * $queue_history_per_page;
+                $queue_history = $wpdb->get_results($wpdb->prepare(
+                    "SELECT * FROM {$queue_audit_table} WHERE subject_id=%d AND action_key IN ('queue_helpcenter','queue_hck') ORDER BY id DESC LIMIT %d OFFSET %d",
+                    $id,
+                    $queue_history_per_page,
+                    $queue_history_offset
+                ));
+                $queue_history_url = home_url('/control-panel/agent-directory/' . $id . '/');
             ?>
             <section class="hcp-form-card hcp-agent-queue-history">
                 <h3>Queue Participation History</h3>
@@ -643,7 +655,7 @@ final class HC_Control_Panel {
                     <?php foreach ($queue_history as $event):
                         $actor = get_userdata((int) $event->actor_id);
                         $actor_name = !empty($event->actor_name) ? (string) $event->actor_name : ($actor ? (string) ($actor->display_name ?: $actor->user_login) : 'System');
-                        $actor_email = (string) ($event->actor_email ?? ($actor ? $actor->user_email : ''));
+                        $actor_email = !empty($event->actor_email) ? (string) $event->actor_email : ($actor ? (string) $actor->user_email : '');
                         $new_value = json_decode((string) $event->new_value, true);
                         $excluded_now = is_array($new_value) && !empty($new_value['excluded']);
                     ?>
@@ -654,6 +666,15 @@ final class HC_Control_Panel {
                             <td><?php echo esc_html((string) $event->created_at); ?></td></tr>
                     <?php endforeach; ?>
                     </tbody></table></div>
+                    <?php if ($queue_history_pages > 1): ?>
+                        <nav class="hcp-agent-history-pagination" aria-label="Queue history pages">
+                            <span>Showing <?php echo (int) ($queue_history_offset + 1); ?>–<?php echo (int) min($queue_history_total, $queue_history_offset + $queue_history_per_page); ?> of <?php echo (int) $queue_history_total; ?> changes · Page <?php echo (int) $queue_history_page; ?> of <?php echo (int) $queue_history_pages; ?></span>
+                            <div>
+                                <?php if ($queue_history_page > 1): ?><a href="<?php echo esc_url(add_query_arg('queue_history_page', $queue_history_page - 1, $queue_history_url)); ?>">Previous</a><?php endif; ?>
+                                <?php if ($queue_history_page < $queue_history_pages): ?><a href="<?php echo esc_url(add_query_arg('queue_history_page', $queue_history_page + 1, $queue_history_url)); ?>">Next</a><?php endif; ?>
+                            </div>
+                        </nav>
+                    <?php endif; ?>
                 <?php endif; ?>
             </section>
 

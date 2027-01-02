@@ -461,6 +461,10 @@ button,input{font:inherit}
 .hcp-history-state{display:inline-flex;padding:4px 7px;border-radius:99px;font-size:9px;font-weight:750}
 .hcp-history-state.is-excluded{background:#fff2ed;color:#b34e32}
 .hcp-history-state.is-included{background:#edf9f3;color:#18845b}
+.hcp-agent-history-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;color:var(--hcp-muted);font-size:9px}
+.hcp-agent-history-pagination>div{display:flex;gap:7px}
+.hcp-agent-history-pagination a{display:inline-flex;padding:7px 10px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font-weight:700}
+.hcp-agent-history-pagination a:hover{border-color:#b9b2f6;color:var(--hcp-primary)}
 .hcp-agent-queue-history{min-width:0;max-width:100%}
 @media(max-width:1120px){.hcp-directory-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.hcp-agent-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.hcp-agent-card-grid{grid-template-columns:1fr}.hcp-agent-manage-grid{grid-template-columns:1fr}.hcp-directory-toolbar{align-items:flex-start;flex-direction:column}.hcp-directory-filters{grid-template-columns:1fr 1fr}.hcp-directory-filters label:first-child{grid-column:1/-1}.hcp-capacity-form{grid-template-columns:1fr}.hcp-capacity-form button{width:100%}}
