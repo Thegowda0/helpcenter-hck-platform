@@ -2387,6 +2387,10 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
     $transaction_started = false;
     $release_capacity_lock();
 
+    // One content-free staff invalidation covers manual, bulk and self-claim
+    // assignment flows that use this common transactional writer.
+    if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $agent_id));
+
     // Realtime mirroring, notifications, linked HelpCenter summary invalidation
     // and dispatcher recovery are all post-commit side effects.
     if ($ticket_is_active && function_exists('hck_cf_live_enqueue_record')) {
@@ -2708,6 +2712,7 @@ function hck_ajax_create_ticket_on_behalf() {
         }
     }
     if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+    if ($agent_id && class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $agent_id));
 
     if (function_exists('hck_cf_live_enqueue_record')) {
         hck_cf_live_enqueue_record('hck_ticket',$ticket_id);

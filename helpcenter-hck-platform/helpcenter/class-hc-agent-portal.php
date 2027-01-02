@@ -6546,6 +6546,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
         HC_Realtime::schedule_outbox_flush();
+        HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $uid));
         if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_ai_escalation_timeout',array($id));
         wp_send_json_success(array('message'=>'Ticket reopened and assigned to you.'));
     }

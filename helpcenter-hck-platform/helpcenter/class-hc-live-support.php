@@ -570,6 +570,7 @@ class HC_Live_Support {
         }
         if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
         HC_Realtime::schedule_outbox_flush();
+        HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $agent_id));
 
         wp_clear_scheduled_hook('hc_ai_escalation_timeout', array($ticket_id));
         if (class_exists('HC_Web_Push')) {
@@ -644,6 +645,7 @@ class HC_Live_Support {
                 $after = (int) $wpdb->get_var($wpdb->prepare("SELECT assigned_agent_id FROM {$table} WHERE id=%d", (int) $id));
                 if ($after > 0) $assigned++;
             }
+            if ($assigned > 0 && class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload');
 
             $remaining = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0");
             if ($assigned > 0) $status = 'assigned';
@@ -2617,6 +2619,7 @@ class HC_Live_Support {
         if($capacity_lock_held)hck_release_agent_capacity_lock($target_id);
         if(is_wp_error($result)){$meta=$result->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):500;wp_send_json_error(array('message'=>$result->get_error_message()),$http);}
         if($target)wp_clear_scheduled_hook('hc_ai_escalation_timeout',array((int)$id));
+        if(class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $target_id));
         if($target&&class_exists('HC_Web_Push'))HC_Web_Push::send('agent',$target_id,'Support ticket assigned','A customer conversation has been transferred to you.',home_url('/support-agent/?tab=assigned&ticket='.(int)$id),'hc-agent-transfer-'.$id.'-'.$now,$id,$now);
         if(function_exists('hck_request_support_assignment_recovery'))hck_request_support_assignment_recovery(2);
         wp_send_json_success(array('message'=>'Ticket reassigned to '.$new_name.'.'));

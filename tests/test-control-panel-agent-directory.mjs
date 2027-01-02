@@ -10,6 +10,8 @@ const teams = read('helpcenter-hck-platform/helpcenter/class-hc-agent-team-manag
 const realtime = read('helpcenter-hck-platform/helpcenter/class-hc-realtime.php');
 const liveDirectory = read('helpcenter-hck-platform/helpcenter/assets/js/hc-control-panel-live-directory.js');
 const controlPanelShell = shell;
+const hckAjax = read('helpcenter-hck-platform/hck-ticket/hck-ajax.php');
+const liveSupport = read('helpcenter-hck-platform/helpcenter/class-hc-live-support.php');
 
 assert.match(shell, /ctype_digit\(\$cp_subsection\)/,
   'individual agents must have a direct numeric profile URL');
@@ -49,6 +51,18 @@ assert.match(liveDirectory, /realtimeConnected \? 20000 : 5000/,
   'live directory uses bounded polling as a recovery fallback');
 assert.match(controlPanelShell, /hc-control-panel-live-directory\.js/,
   'the live directory client is attached only to the Agent Directory route');
+assert.match(hckAjax, /publish_staff_event\('agent\.workload'[\s\S]*?hck_commit_agent_assignment/,
+  'HCK manual, bulk and self-claim assignment writes publish a post-commit workload invalidation');
+assert.match(hckAjax, /if \(\$agent_id && class_exists\('HC_Realtime'\)\) HC_Realtime::publish_staff_event/,
+  'HCK agent-created tickets publish workload invalidations when initially assigned');
+assert.match(liveSupport, /publish_staff_event\('agent\.workload'[\s\S]*?wp_clear_scheduled_hook\('hc_ai_escalation_timeout'/,
+  'HelpCenter claims publish workload invalidations after the claim transaction commits');
+assert.match(liveSupport, /if \(\$assigned > 0 && class_exists\('HC_Realtime'\)\)/,
+  'HelpCenter automatic assignments publish an invalidation after a successful batch');
+assert.match(liveSupport, /publish_staff_event\('agent\.workload'[\s\S]*?hck_request_support_assignment_recovery/,
+  'HelpCenter supervisor transfers publish workload invalidations after lifecycle commit');
+assert.match(teams, /Automatic queue exclusion expiry reached[\s\S]*?publish_staff_event\('agent\.queue'/,
+  'automatic queue expiry publishes the updated queue state to the live directory');
 assert.match(controlPanel, /method="get" action="[^"]*control-panel\/agent-directory\//,
   'directory filters must use a normal GET request');
 assert.match(controlPanel, /name="availability"/,
