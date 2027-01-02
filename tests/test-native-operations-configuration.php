@@ -358,7 +358,7 @@ hc_native_ops_check(
     && strpos($ops, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
     && strpos($ops, 'id="hcops-email-templates-panel"') !== false
-     strpos($ops, 'location.hash =') === false
+     && strpos($ops, 'location.hash =') === false
      && strpos($ops, 'hcops-legacy-fragment-cleanup-head') !== false
      && strpos($ops, 'window.location.hash ||') !== false
      && strpos($ops, "settings_section = 'email';") !== false
