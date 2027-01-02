@@ -2816,7 +2816,7 @@ final class HC_Control_Panel {
             'display_name' => 'Name',
             'user_email' => 'Email',
             'user_registered' => 'Registration date',
-            'ID' => 'User ID',
+            'id' => 'User ID',
         );
         $sort_by = isset($_GET['orderby']) && !is_array($_GET['orderby'])
             ? sanitize_key(wp_unslash($_GET['orderby'])) : 'user_login';
@@ -2830,7 +2830,7 @@ final class HC_Control_Panel {
         $query_args = array(
             'number' => $per_page,
             'paged' => $current_page,
-            'orderby' => $sort_by,
+            'orderby' => $sort_by === 'id' ? 'ID' : $sort_by,
             'order' => $sort_order,
             'count_total' => true,
         );
@@ -2844,7 +2844,12 @@ final class HC_Control_Panel {
         $users = (array) $users_query->get_results();
         $total_users = max(0, (int) $users_query->get_total());
         $total_pages = max(1, (int) ceil($total_users / $per_page));
-        $current_page = min($current_page, $total_pages);
+        if ($current_page > $total_pages) {
+            $current_page = $total_pages;
+            $query_args['paged'] = $current_page;
+            $users_query = new WP_User_Query($query_args);
+            $users = (array) $users_query->get_results();
+        }
         $role_counts = count_users();
         $role_counts = is_array($role_counts) ? $role_counts : array();
         $counts_by_role = (array) ($role_counts['avail_roles'] ?? array());
@@ -2944,7 +2949,7 @@ final class HC_Control_Panel {
                                 : 'Not recorded';
                         ?>
                             <tr>
-                                <td><div class="hcp-wp-user-identity"><?php echo get_avatar($user_id, 34, '', '', array('class' => 'hcp-wp-user-avatar')); ?><span><strong><?php echo esc_html($user->user_login); ?></strong><small>#<?php echo $user_id; ?></small></span></div></td>
+                                <td><div class="hcp-wp-user-identity"><?php echo get_avatar($user_id, 34, '', '', array('class' => 'hcp-wp-user-avatar')); ?><span><a href="<?php echo esc_url(get_edit_user_link($user_id)); ?>"><strong><?php echo esc_html($user->user_login); ?></strong></a><small>#<?php echo $user_id; ?></small></span></div></td>
                                 <td><?php echo esc_html($user->display_name ?: '—'); ?></td>
                                 <td><a href="<?php echo esc_url('mailto:' . $user->user_email); ?>"><?php echo esc_html($user->user_email ?: '—'); ?></a></td>
                                 <td><div class="hcp-wp-user-roles"><?php foreach ($role_labels as $index => $role_label): ?><span class="hcp-role-badge <?php echo $is_manager ? 'is-manager' : ($is_agent ? 'is-agent' : ''); ?>"><?php echo esc_html($role_label); ?></span><?php endforeach; ?><?php if (!$role_labels): ?><span class="hcp-role-badge">No role</span><?php endif; ?></div></td>
