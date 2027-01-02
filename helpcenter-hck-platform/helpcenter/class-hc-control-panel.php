@@ -2745,49 +2745,134 @@ final class HC_Control_Panel {
         }
 
         echo self::user_flash('users-and-roles');
-        $agents = get_users(array(
-            'role' => 'hc_support_agent',
-            'orderby' => 'display_name',
-            'order' => 'ASC',
-            'number' => 1000,
-        ));
-        $managers = get_users(array(
-            'role' => 'hc_support_manager',
-            'orderby' => 'display_name',
-            'order' => 'ASC',
-            'number' => 500,
-        ));
-        $staff = array_merge((array) $managers, (array) $agents);
-        usort($staff, function($a, $b) {
-            return strcasecmp((string) ($a->display_name ?: $a->user_login), (string) ($b->display_name ?: $b->user_login));
-        });
-        $staff_ids = array_map('absint', wp_list_pluck($staff, 'ID'));
+        $wp_roles = wp_roles();
+        $available_roles = is_object($wp_roles) ? (array) $wp_roles->roles : array();
+        $search = isset($_GET['s']) && !is_array($_GET['s'])
+            ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
+        $role_filter = isset($_GET['role']) && !is_array($_GET['role'])
+            ? sanitize_key(wp_unslash($_GET['role'])) : '';
+        if ($role_filter !== '' && !isset($available_roles[$role_filter])) $role_filter = '';
+
+        $sort_options = array(
+            'user_login' => 'Username',
+            'display_name' => 'Name',
+            'user_email' => 'Email',
+            'user_registered' => 'Registration date',
+            'ID' => 'User ID',
+        );
+        $sort_by = isset($_GET['orderby']) && !is_array($_GET['orderby'])
+            ? sanitize_key(wp_unslash($_GET['orderby'])) : 'user_login';
+        if (!isset($sort_options[$sort_by])) $sort_by = 'user_login';
+        $sort_order = isset($_GET['order']) && !is_array($_GET['order'])
+            ? strtoupper(sanitize_text_field(wp_unslash($_GET['order']))) : 'ASC';
+        if (!in_array($sort_order, array('ASC', 'DESC'), true)) $sort_order = 'ASC';
+
+        $per_page = 25;
+        $current_page = max(1, absint($_GET['user_page'] ?? 1));
+        $query_args = array(
+            'number' => $per_page,
+            'paged' => $current_page,
+            'orderby' => $sort_by,
+            'order' => $sort_order,
+            'count_total' => true,
+        );
+        if ($search !== '') {
+            $query_args['search'] = '*' . $search . '*';
+            $query_args['search_columns'] = array('user_login', 'user_nicename', 'user_email', 'display_name');
+        }
+        if ($role_filter !== '') $query_args['role__in'] = array($role_filter);
+
+        $users_query = new WP_User_Query($query_args);
+        $users = (array) $users_query->get_results();
+        $total_users = max(0, (int) $users_query->get_total());
+        $total_pages = max(1, (int) ceil($total_users / $per_page));
+        $current_page = min($current_page, $total_pages);
+        $role_counts = count_users();
+        $role_counts = is_array($role_counts) ? $role_counts : array();
+        $counts_by_role = (array) ($role_counts['avail_roles'] ?? array());
+        $agent_count = max(0, (int) ($counts_by_role['hc_support_agent'] ?? 0));
+        $manager_count = max(0, (int) ($counts_by_role['hc_support_manager'] ?? 0));
+        $all_user_count = max($total_users, (int) ($role_counts['total_users'] ?? $total_users));
+
+        $support_ids = array();
+        foreach ($users as $user) {
+            if (!$user instanceof WP_User) continue;
+            $roles = (array) $user->roles;
+            if (in_array('hc_support_agent', $roles, true) || in_array('hc_support_manager', $roles, true)) {
+                $support_ids[] = (int) $user->ID;
+            }
+        }
         $manager_map = class_exists('HC_Agent_Team_Management')
-            ? HC_Agent_Team_Management::manager_assignments_for_users($staff_ids)
+            ? HC_Agent_Team_Management::manager_assignments_for_users($support_ids)
             : array();
+
+        $list_url = home_url('/control-panel/users-and-roles/');
+        $filter_args = array(
+            's' => $search,
+            'role' => $role_filter,
+            'orderby' => $sort_by,
+            'order' => $sort_order,
+        );
+        $page_url = static function($page_number) use ($list_url, $filter_args) {
+            return add_query_arg(array_merge($filter_args, array('user_page' => max(1, absint($page_number)))), $list_url);
+        };
         ?>
         <div class="hcp-role-summary">
-            <article><span>Support Managers</span><strong><?php echo count($managers); ?></strong><small>Can manage their support team</small></article>
-            <article><span>Support Agents</span><strong><?php echo count($agents); ?></strong><small>Restricted support workspace accounts</small></article>
-            <article><span>Manager assignment</span><strong><?php echo count($agents); ?>/<?php echo count($agents); ?></strong><small>Every existing agent is assigned or has an administrator fallback</small></article>
+            <article><span>All WordPress Users</span><strong><?php echo number_format_i18n($all_user_count); ?></strong><small>Every registered account, across all roles</small></article>
+            <article><span>Support Managers</span><strong><?php echo number_format_i18n($manager_count); ?></strong><small>Dedicated support team managers</small></article>
+            <article><span>Support Agents</span><strong><?php echo number_format_i18n($agent_count); ?></strong><small>Restricted support workspace accounts</small></article>
         </div>
 
-
-        <section class="hcp-surface hcp-role-directory">
+        <section class="hcp-surface hcp-role-directory hcp-wp-user-directory">
             <div class="hcp-role-directory-head">
-                <div><h3>WordPress Support Users &amp; Roles</h3><p>Only dedicated Support Agent and Support Manager accounts can be changed here. Administrator accounts remain separate and are never demoted by these controls.</p></div>
-                <span class="hcp-status-pill"><i></i> <?php echo count($staff); ?> staff accounts</span>
+                <div><h3>WordPress Users</h3><p>All WordPress accounts are listed here, including administrators, managers, support agents, customers and other roles. Support role controls appear only for dedicated Support Agent and Support Manager accounts. Administrator accounts remain separate and are never demoted by these controls.</p></div>
+                <span class="hcp-status-pill"><i></i> <?php echo number_format_i18n($total_users); ?> matching users</span>
             </div>
-            <?php if (!$staff): ?>
-                <p class="hcp-empty-state">No dedicated Support Agent or Support Manager accounts exist yet.</p>
+
+            <div class="hcp-wp-user-toolbar">
+                <div class="hcp-wp-user-views" aria-label="User role filters">
+                    <a href="<?php echo esc_url(add_query_arg(array('s' => $search, 'orderby' => $sort_by, 'order' => $sort_order), $list_url)); ?>" class="<?php echo $role_filter === '' ? 'is-active' : ''; ?>">All <strong><?php echo number_format_i18n($all_user_count); ?></strong></a>
+                    <a href="<?php echo esc_url(add_query_arg(array('role' => 'hc_support_agent', 's' => $search, 'orderby' => $sort_by, 'order' => $sort_order), $list_url)); ?>" class="<?php echo $role_filter === 'hc_support_agent' ? 'is-active' : ''; ?>">Support Agents <strong><?php echo number_format_i18n($agent_count); ?></strong></a>
+                    <a href="<?php echo esc_url(add_query_arg(array('role' => 'hc_support_manager', 's' => $search, 'orderby' => $sort_by, 'order' => $sort_order), $list_url)); ?>" class="<?php echo $role_filter === 'hc_support_manager' ? 'is-active' : ''; ?>">Support Managers <strong><?php echo number_format_i18n($manager_count); ?></strong></a>
+                </div>
+
+                <form method="get" action="<?php echo esc_url($list_url); ?>" class="hcp-wp-user-filters">
+                    <label><span>Search users</span><input type="search" name="s" value="<?php echo esc_attr($search); ?>" placeholder="Username, name or email"></label>
+                    <label><span>Filter by role</span><select name="role"><option value="">All roles</option>
+                        <?php foreach ($available_roles as $role_key => $role_data): ?>
+                            <option value="<?php echo esc_attr($role_key); ?>" <?php selected($role_filter, $role_key); ?>><?php echo esc_html((string) ($role_data['name'] ?? $role_key)); ?></option>
+                        <?php endforeach; ?>
+                    </select></label>
+                    <label><span>Sort by</span><select name="orderby">
+                        <?php foreach ($sort_options as $sort_key => $sort_label): ?>
+                            <option value="<?php echo esc_attr($sort_key); ?>" <?php selected($sort_by, $sort_key); ?>><?php echo esc_html($sort_label); ?></option>
+                        <?php endforeach; ?>
+                    </select></label>
+                    <label><span>Order</span><select name="order"><option value="ASC" <?php selected($sort_order, 'ASC'); ?>>Ascending</option><option value="DESC" <?php selected($sort_order, 'DESC'); ?>>Descending</option></select></label>
+                    <button type="submit" class="hcp-small-button"><i class="fa-solid fa-filter" aria-hidden="true"></i> Apply</button>
+                    <a class="hcp-clear-filters" href="<?php echo esc_url($list_url); ?>">Reset</a>
+                </form>
+            </div>
+
+            <?php if (!$users): ?>
+                <p class="hcp-empty-state">No WordPress users match these filters.</p>
             <?php else: ?>
-                <div class="hcp-role-table-wrap">
-                    <table class="hcp-role-table">
-                        <thead><tr><th>User</th><th>WordPress role</th><th>Manager / team</th><th>Role action</th></tr></thead>
+                <div class="hcp-role-table-wrap hcp-wp-user-table-wrap">
+                    <table class="hcp-role-table hcp-wp-user-table">
+                        <thead><tr><th>Username</th><th>Name</th><th>Email</th><th>Role(s)</th><th>Manager / Team</th><th>Registered</th><th>Support actions</th></tr></thead>
                         <tbody>
-                        <?php foreach ($staff as $user):
+                        <?php foreach ($users as $user):
+                            if (!$user instanceof WP_User) continue;
                             $user_id = (int) $user->ID;
-                            $is_manager = in_array('hc_support_manager', (array) $user->roles, true);
+                            $roles = array_values(array_filter(array_map('sanitize_key', (array) $user->roles)));
+                            $role_labels = array();
+                            foreach ($roles as $role_key) {
+                                $role_labels[] = (string) ($available_roles[$role_key]['name'] ?? ucwords(str_replace('_', ' ', $role_key)));
+                            }
+                            $is_agent = in_array('hc_support_agent', $roles, true);
+                            $is_manager = in_array('hc_support_manager', $roles, true);
+                            $is_protected_user = in_array('administrator', $roles, true);
+                            $can_change_support_role = !$is_protected_user && ($is_agent xor $is_manager);
                             $manager_id = (int) ($manager_map[$user_id] ?? 0);
                             $manager_user = $manager_id ? get_userdata($manager_id) : false;
                             $reports = $is_manager && class_exists('HC_Agent_Team_Management')
@@ -2796,27 +2881,37 @@ final class HC_Control_Panel {
                             $replacement_options = $is_manager && class_exists('HC_Agent_Team_Management')
                                 ? HC_Agent_Team_Management::get_manager_options($user_id, true)
                                 : array();
+                            $registered = !empty($user->user_registered)
+                                ? mysql2date(get_option('date_format'), $user->user_registered)
+                                : 'Not recorded';
                         ?>
                             <tr>
-                                <td><strong><?php echo esc_html($user->display_name ?: $user->user_login); ?></strong><small><?php echo esc_html($user->user_email); ?> · @<?php echo esc_html($user->user_login); ?></small></td>
-                                <td><span class="hcp-role-badge <?php echo $is_manager ? 'is-manager' : 'is-agent'; ?>"><?php echo $is_manager ? 'Support Manager' : 'Support Agent'; ?></span></td>
+                                <td><div class="hcp-wp-user-identity"><?php echo get_avatar($user_id, 34, '', '', array('class' => 'hcp-wp-user-avatar')); ?><span><strong><?php echo esc_html($user->user_login); ?></strong><small>#<?php echo $user_id; ?></small></span></div></td>
+                                <td><?php echo esc_html($user->display_name ?: '—'); ?></td>
+                                <td><a href="<?php echo esc_url('mailto:' . $user->user_email); ?>"><?php echo esc_html($user->user_email ?: '—'); ?></a></td>
+                                <td><div class="hcp-wp-user-roles"><?php foreach ($role_labels as $index => $role_label): ?><span class="hcp-role-badge <?php echo $is_manager ? 'is-manager' : ($is_agent ? 'is-agent' : ''); ?>"><?php echo esc_html($role_label); ?></span><?php endforeach; ?><?php if (!$role_labels): ?><span class="hcp-role-badge">No role</span><?php endif; ?></div></td>
                                 <td>
                                     <?php if ($is_manager): ?>
-                                        <strong><?php echo count($reports); ?> direct reports</strong>
-                                    <?php else: ?>
+                                        <strong><?php echo number_format_i18n(count($reports)); ?> direct reports</strong>
+                                    <?php elseif ($is_agent): ?>
                                         <strong><?php echo $manager_user ? esc_html($manager_user->display_name ?: $manager_user->user_login) : 'Administrator fallback'; ?></strong>
+                                    <?php else: ?>
+                                        <span class="hcp-wp-user-muted">—</span>
                                     <?php endif; ?>
                                 </td>
+                                <td><?php echo esc_html($registered); ?></td>
                                 <td>
-                                    <?php if (!$is_manager): ?>
+                                    <?php if (!$can_change_support_role): ?>
+                                        <span class="hcp-wp-user-muted"><?php echo $is_protected_user ? 'Protected WordPress account' : '—'; ?></span>
+                                    <?php elseif ($is_agent): ?>
                                         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-role-action-form">
                                             <input type="hidden" name="action" value="hc_cp_change_staff_role">
                                             <input type="hidden" name="user_id" value="<?php echo $user_id; ?>">
                                             <input type="hidden" name="target_role" value="manager">
                                             <?php wp_nonce_field('hc_cp_change_staff_role'); ?>
-                                            <button type="submit" class="hcp-small-button"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Promote to Manager</button>
+                                            <button type="submit" class="hcp-small-button"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Promote</button>
                                         </form>
-                                    <?php else: ?>
+                                    <?php elseif ($is_manager): ?>
                                         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-role-action-form hcp-role-demote-form">
                                             <input type="hidden" name="action" value="hc_cp_change_staff_role">
                                             <input type="hidden" name="user_id" value="<?php echo $user_id; ?>">
@@ -2830,7 +2925,7 @@ final class HC_Control_Panel {
                                                     <?php endforeach; ?>
                                                 </select>
                                             </label>
-                                            <button type="submit" class="hcp-small-button" <?php disabled(!$replacement_options); ?>><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Convert to Agent</button>
+                                            <button type="submit" class="hcp-small-button" <?php disabled(!$replacement_options); ?>><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Convert</button>
                                         </form>
                                     <?php endif; ?>
                                 </td>
@@ -2838,6 +2933,15 @@ final class HC_Control_Panel {
                         <?php endforeach; ?>
                         </tbody>
                     </table>
+                </div>
+
+                <div class="hcp-wp-user-pagination">
+                    <span>Showing <?php echo number_format_i18n(($current_page - 1) * $per_page + 1); ?>–<?php echo number_format_i18n(min($total_users, ($current_page - 1) * $per_page + count($users))); ?> of <?php echo number_format_i18n($total_users); ?> users</span>
+                    <div>
+                        <?php if ($current_page > 1): ?><a href="<?php echo esc_url($page_url($current_page - 1)); ?>"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Previous</a><?php endif; ?>
+                        <strong>Page <?php echo number_format_i18n($current_page); ?> of <?php echo number_format_i18n($total_pages); ?></strong>
+                        <?php if ($current_page < $total_pages): ?><a href="<?php echo esc_url($page_url($current_page + 1)); ?>">Next <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a><?php endif; ?>
+                    </div>
                 </div>
             <?php endif; ?>
         </section>
@@ -2849,4 +2953,5 @@ final class HC_Control_Panel {
         </section>
         <?php
     }
+
 }
