@@ -106,6 +106,17 @@ assert.match(identityMethod,/!empty\(\$ticket->merged_into\)[\s\S]*hck_get_ticke
   'the claim-page identity guard rejects merged and account-owned tickets before sending OTP');
 assert.match(identityMethod,/hash_equals\(\$ticket_email,\$claim_email\)/,
   'the claim-page identity guard binds the OTP token email to the current ticket email');
+const staleRevokeStart=source.indexOf('private static function revoke_stale_guest_claim_token(');
+const staleRevokeEnd=source.indexOf('private static function guest_claim_ticket_matches(',staleRevokeStart);
+const staleRevoke=source.slice(staleRevokeStart,staleRevokeEnd);
+assert.match(staleRevoke,/UPDATE \{\$table\} SET used_at=%s WHERE id=%d AND token_hash=%s AND used_at IS NULL/,
+  'a stale guest OTP link is consumed by an ID and token-hash compare-and-set');
+assert.match(staleRevoke,/SELECT id FROM \{\$table\} WHERE id=%d AND token_hash=%s AND used_at IS NOT NULL/,
+  'stale OTP invalidation is confirmed by a read-after-write check');
+assert.match(identityMethod,/self::revoke_stale_guest_claim_token\(\$claim\)/,
+  'a token with a deleted, merged, account-owned or email-changed ticket is revoked at first confirmed detection');
+assert.match(guestLink,/self::guest_claim_ticket_matches\(\$valid\)/,
+  'cached chatbot reuse also consumes a stale OTP link instead of merely rejecting it');
 
 const guestLinkStart=source.indexOf('public static function guest_link_for_chat(');
 const guestLinkEnd=source.indexOf('private static function claim_guest_access_token(',guestLinkStart);

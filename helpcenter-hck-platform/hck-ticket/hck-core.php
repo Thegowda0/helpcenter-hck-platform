@@ -171,6 +171,21 @@ function hck_get_ticket_agent_id($ticket) {
 
 
 
+/** Revoke one anonymous bearer credential after its ticket identity has changed. */
+function hck_revoke_guest_session_credential($token_hash) {
+    $token_hash=strtolower(trim((string)$token_hash));
+    if (!preg_match('/^[a-f0-9]{64}$/',$token_hash)) return false;
+    global $wpdb;
+    $table=$wpdb->prefix.'hck_guest_sessions';
+    $wpdb->last_error='';
+    $deleted=$wpdb->delete($table,array('token_hash'=>$token_hash),array('%s'));
+    if ($deleted===false || !empty($wpdb->last_error)) {
+        error_log('[HCK guest access] Could not revoke a stale guest session credential: '.$wpdb->last_error);
+        return false;
+    }
+    return true;
+}
+
 /** Return the ticket ID authorized by the current short-lived guest ticket session. */
 function hck_guest_session_ticket_id($requested_ticket_id = 0) {
     if (is_user_logged_in()) return 0;
@@ -181,9 +196,10 @@ function hck_guest_session_ticket_id($requested_ticket_id = 0) {
     if (!preg_match('/^[A-Fa-f0-9]{64}$/', $token)) return 0;
     global $wpdb;
     $wpdb->last_error = '';
+    $session_token_hash=hash('sha256',$token);
     $row = $wpdb->get_row($wpdb->prepare(
         'SELECT ticket_id,email FROM ' . $wpdb->prefix . 'hck_guest_sessions WHERE token_hash=%s AND expires_at>%s LIMIT 1',
-        hash('sha256', $token), current_time('mysql')
+        $session_token_hash, current_time('mysql')
     ));
     if (!empty($wpdb->last_error) || !$row || ($requested_ticket_id && (int)$row->ticket_id !== $requested_ticket_id)) return 0;
 
@@ -194,11 +210,20 @@ function hck_guest_session_ticket_id($requested_ticket_id = 0) {
     $ticket_id = (int)$row->ticket_id;
     $wpdb->last_error = '';
     $ticket = hck_get_ticket($ticket_id);
-    if (!empty($wpdb->last_error) || !$ticket || hck_get_ticket_user_id($ticket) > 0) return 0;
+    if (!empty($wpdb->last_error)) return 0;
+    if (!$ticket || hck_get_ticket_user_id($ticket) > 0) {
+        hck_revoke_guest_session_credential($session_token_hash);
+        return 0;
+    }
 
     $session_email = strtolower(sanitize_email((string)($row->email ?? '')));
     $ticket_email = strtolower(sanitize_email((string)($ticket->customer_email ?? '')));
-    if ($session_email === '' || $ticket_email === '' || !hash_equals($ticket_email, $session_email)) return 0;
+    if ($session_email === '' || $ticket_email === '' || !hash_equals($ticket_email, $session_email)) {
+        // Do not merely deny this request: otherwise changing the ticket email
+        // back later would silently reactivate the old still-live cookie.
+        hck_revoke_guest_session_credential($session_token_hash);
+        return 0;
+    }
 
     return $ticket_id;
 }

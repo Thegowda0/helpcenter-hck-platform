@@ -1266,6 +1266,29 @@ class HCK_HelpCenter_Integration {
         return $ok===1 && empty($wpdb->last_error) ? home_url('/ticket/claim/'.$token.'/') : false;
     }
 
+    /** Consume one stale guest OTP token and confirm the invalidation persisted. */
+    private static function revoke_stale_guest_claim_token($claim) {
+        global $wpdb;
+        $claim_id=absint($claim->id??0);
+        $token_hash=strtolower(trim((string)($claim->token_hash??'')));
+        if (!$claim_id || !preg_match('/^[a-f0-9]{64}$/',$token_hash)) return false;
+
+        $table=$wpdb->prefix.'hck_guest_access_tokens';
+        $wpdb->last_error='';
+        $revoked=$wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET used_at=%s WHERE id=%d AND token_hash=%s AND used_at IS NULL",
+            current_time('mysql'),$claim_id,$token_hash
+        ));
+        if ($revoked===false || !empty($wpdb->last_error)) return false;
+
+        $wpdb->last_error='';
+        $confirmed=$wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$table} WHERE id=%d AND token_hash=%s AND used_at IS NOT NULL",
+            $claim_id,$token_hash
+        ));
+        return empty($wpdb->last_error) && (int)$confirmed===$claim_id;
+    }
+
     /** Check that a guest OTP token still belongs to the ticket's current unowned customer identity. */
     private static function guest_claim_ticket_matches($claim) {
         global $wpdb;
@@ -1273,12 +1296,21 @@ class HCK_HelpCenter_Integration {
 
         $wpdb->last_error='';
         $ticket=hck_get_ticket((int)$claim->ticket_id);
-        if (!empty($wpdb->last_error) || !$ticket || !empty($ticket->merged_into)
-            || hck_get_ticket_user_id($ticket)>0) return false;
+        if (!empty($wpdb->last_error)) return false;
+        if (!$ticket || !empty($ticket->merged_into) || hck_get_ticket_user_id($ticket)>0) {
+            self::revoke_stale_guest_claim_token($claim);
+            return false;
+        }
 
         $claim_email=strtolower(sanitize_email((string)$claim->email));
         $ticket_email=strtolower(sanitize_email((string)($ticket->customer_email??'')));
-        return $claim_email!=='' && $ticket_email!=='' && hash_equals($ticket_email,$claim_email);
+        if ($claim_email==='' || $ticket_email==='' || !hash_equals($ticket_email,$claim_email)) {
+            // Consume stale links on first detection so a later email change
+            // cannot make an old OTP URL valid again.
+            self::revoke_stale_guest_claim_token($claim);
+            return false;
+        }
+        return true;
     }
 
     private static function create_guest_claim($ticket_id,$email,$name) {

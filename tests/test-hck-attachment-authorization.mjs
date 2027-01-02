@@ -20,6 +20,12 @@ const guestSession = core.slice(guestSessionStart, guestSessionEnd + 2);
 assert.match(guestSession, /SELECT ticket_id,email FROM .*hck_guest_sessions/, 'guest-session authorization loads both the ticket scope and the verified session email');
 assert.match(guestSession, /hck_get_ticket\(\$ticket_id\)/, 'guest-session authorization reloads the current parent ticket');
 assert.match(guestSession, /hck_get_ticket_user_id\(\$ticket\)\s*>\s*0/, 'an old guest cookie stops authorizing access after the ticket becomes account-owned');
+assert.match(guestSession, /hck_revoke_guest_session_credential\(\$session_token_hash\)/,
+  'a guest cookie is one-way revoked when the ticket is claimed, deleted or its customer email changes');
+assert.match(core, /function hck_revoke_guest_session_credential\(\$token_hash\)[\s\S]*\$wpdb->delete\(\$table,array\('token_hash'=>\$token_hash\)/,
+  'stale guest-session revocation deletes only the exact bearer-token row');
+assert.match(guestSession, /if \(!empty\(\$wpdb->last_error\)\) return 0;[\s\S]*hck_revoke_guest_session_credential/,
+  'temporary ticket read errors deny access without destroying an otherwise valid session');
 assert.match(guestSession, /strtolower\(sanitize_email\(\(string\)\(\$row->email \?\? ''\)\)\)[\s\S]*strtolower\(sanitize_email\(\(string\)\(\$ticket->customer_email \?\? ''\)\)\)[\s\S]*hash_equals\(\$ticket_email, \$session_email\)/,
   'guest-session authorization requires the current ticket email to match the email verified for that session');
 assert.match(guestSession, /!empty\(\$wpdb->last_error\)[\s\S]*return 0/, 'session lookup and ticket lookup failures both fail closed');
