@@ -105,4 +105,12 @@ assert.match(controlPanel, /overview_activity_trends\(\$start_date, \$end_date\)
 assert.match(controlPanel, /\$wpdb->prepare\(\$created_sql, array\(\$start_datetime, \$end_datetime\)\)/,
   'trend range parameters are prepared rather than interpolated');
 
+
+assert.match(controlPanel, /\$staff_snapshot = \$agents/,
+  'Overview derives its staff workload view from the authorised agent directory snapshot');
+assert.match(controlPanel, /hcp-cp-staff-row/,
+  'Overview lists staff presence and separate HelpCenter/HCK active workload values');
+assert.match(controlPanel, /\/control-panel\/agent-directory\/.*\$staff\['id'\]/s,
+  'staff workload rows link to their canonical Control Panel profiles');
+
 console.log('PASS: Control Panel Overview live metrics, manager scope, separate products and responsive dashboard');
