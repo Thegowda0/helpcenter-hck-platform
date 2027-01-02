@@ -28,9 +28,9 @@ assert.match(users, /new WP_User_Query\(\$query_args\)/,
   'the user directory must query WordPress accounts, not just the support-agent roster');
 assert.match(users, /'number'\s*=>\s*\$per_page[\s\S]*?'paged'\s*=>\s*\$current_page/,
   'the complete account list must use standard server-side pagination');
-assert.match(users, /'role__in'\s*=>\s*array\(\$role_filter\)/,
+assert.match(users, /\$query_args\['role__in'\]\s*=\s*array\(\$role_filter\)/,
   'all WordPress roles must be available as user filters');
-assert.match(users, /'search_columns'\s*=>\s*array\('user_login', 'user_nicename', 'user_email', 'display_name'\)/,
+assert.match(users, /\$query_args\['search_columns'\]\s*=\s*array\('user_login', 'user_nicename', 'user_email', 'display_name'\)/,
   'staff search must cover username, name and email');
 assert.match(users, /'user_login'[\s\S]*'display_name'[\s\S]*'user_email'[\s\S]*'user_registered'[\s\S]*'id'/,
   'the users page must offer sort options for username, name, email, registration date and ID');
@@ -54,7 +54,7 @@ assert.match(profile, /Currently assigned work/,
   'the existing currently assigned work section must remain intact');
 assert.match(profile, /View all tickets/,
   'agent profiles must add a separate complete ticket-history section');
-assert.match(profile, /history_ticket\['url'\][\s\S]*hcp-profile-history-table[\s\S]*\$history_url[\s\S]*View ticket/,
+assert.match(profile, /hcp-profile-history-table[\s\S]*history_ticket\['url'\][\s\S]*\$history_url[\s\S]*View ticket/,
   'each history item must link directly to its HelpCenter or HCK ticket');
 assert.match(profile, /ticket_page[\s\S]*Previous[\s\S]*Next/,
   'ticket history must use normal paginated GET links');
@@ -71,7 +71,7 @@ assert.match(history, /assigned_agent_id=%d[\s\S]*closed_by_agent_id=%d[\s\S]*se
   'HelpCenter history must include current assignment, agent closure and retained agent-authored messages');
 assert.match(history, /COALESCE\(NULLIF\(t\.agent_id,0\),NULLIF\(t\.assigned_to,0\)\)=%d/,
   'HCK history must include tickets assigned to the agent');
-assert.match(history, /hck_ticket_messages[\s\S]*hm\.user_id=%d[\s\S]*hck_ticket_logs[\s\S]*hl\.user_id=%d/,
+assert.ok(history.includes("'hck_ticket_messages'") && /hm\.user_id=%d/.test(history) && history.includes("'hck_ticket_logs'") && /hl\.user_id=%d/.test(history),
   'HCK history must include retained agent messages and actions');
 assert.doesNotMatch(history, /status IN \('open','in_progress','awaiting_reply'\)/,
   'complete ticket history must not be limited to active statuses');
