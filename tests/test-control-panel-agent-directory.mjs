@@ -106,8 +106,17 @@ assert.match(controlPanel, /Existing assignments were not removed/,
 assert.match(controlPanel, /task, array\('availability', 'capacity', 'hck_capacity', 'reset_capacity', 'reset_hck_capacity', 'queue'\)/,
   'team managers can manage only availability, individual capacity overrides/resets and queue inclusion for their own agents');
 
-assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
-  'the new Agent Directory and profile actions must not use AJAX');
+assert.doesNotMatch(controlPanel, /XMLHttpRequest|\bfetch\s*\(/i,
+  'the Control Panel renderer must not make browser-side AJAX requests');
+assert.match(controlPanel, /wp_ajax_hc_cp_agent_snapshot/,
+  'the only AJAX endpoint is the read-only agent status snapshot');
+const snapshotStart = controlPanel.indexOf('public static function ajax_agent_directory_snapshot()');
+const snapshotEnd = controlPanel.indexOf('public static function render_agent_directory(', snapshotStart);
+const snapshotHandler = controlPanel.slice(snapshotStart, snapshotEnd);
+assert.ok(snapshotStart >= 0 && snapshotEnd > snapshotStart,
+  'the live snapshot handler must be separately identifiable for read-only review');
+assert.doesNotMatch(snapshotHandler, /\$wpdb->(?:update|insert|delete|replace)|wp_(?:insert|update|delete)_user|set_queue_state|admin_post_/i,
+  'the live AJAX snapshot must not mutate users, tickets, queue state or account settings');
 assert.doesNotMatch(controlPanel, /ticket_subject|message_body|transcript_text/i,
   'agent list/profile summaries must not expose customer transcript content');
 

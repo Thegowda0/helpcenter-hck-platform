@@ -56,8 +56,12 @@ assert.match(shell, /method="get"/,
   'Search must use a standard GET request');
 assert.doesNotMatch(shell, /href\s*=\s*["']#/i,
   'Control Panel navigation must not use fragment-only links');
-assert.doesNotMatch(shell, /\bfetch\s*\(|XMLHttpRequest|admin-ajax\.php|wp_ajax_/i,
-  'Control Panel shell must not use AJAX navigation or AJAX data actions');
+assert.doesNotMatch(shell, /\bfetch\s*\(|XMLHttpRequest|wp_ajax_/i,
+  'Control Panel shell must not implement AJAX navigation or mutation actions');
+assert.equal((shell.match(/admin-ajax\.php/g) || []).length, 1,
+  'the only AJAX URL in the shell is the read-only live agent snapshot transport');
+assert.match(shell, /nonce' => wp_create_nonce\('hc_cp_agent_snapshot'\)/,
+  'the live agent snapshot transport must be nonce-protected');
 assert.match(shell, /home_url\('\/control-panel\/'/,
   'All workspace routes must be based on the canonical Control Panel path');
 assert.ok(shell.includes("'performance' => array")
