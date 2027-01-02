@@ -1668,6 +1668,7 @@ button,input,textarea,select{font-family:inherit}
   <small>HelpCenter conversations are managed here. HCK tickets remain in their dedicated desk.</small>
  </div>
 </div><div class="home-metrics"><article><span><i class="fa-solid fa-inbox"></i> Active HelpCenter</span><strong id="homeAssignedCount">—</strong><small>Active conversations</small></article><article><span><i class="fa-solid fa-circle-check"></i> Closed by me</span><strong id="homeClosedCount">—</strong><small>Completed conversations</small></article><article><span><i class="fa-solid fa-envelope"></i> Unread replies</span><strong id="homeUnreadCount">—</strong><small>Customer messages waiting</small></article><article><span><i class="fa-solid fa-stopwatch"></i> SLA at risk</span><strong id="homeSlaCount">—</strong><small>Linked HCK tickets only</small></article></div>
+<?php if (class_exists('HC_Operations_Console')) { HC_Operations_Console::render_agent_performance_dashboard((int) $u->ID, home_url('/support-agent/')); } ?>
 <section class="hc-agent-capacity-panel" aria-labelledby="hcAgentCapacityTitle">
  <div class="hc-agent-capacity-head">
   <div><span class="eyebrow">PRODUCT-SPECIFIC LIMITS</span><h2 id="hcAgentCapacityTitle">Your workload overview</h2><p>HelpCenter conversations and HCK tickets use separate active-work limits. Your agent availability is shared.</p></div>
