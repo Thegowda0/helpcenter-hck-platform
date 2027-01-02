@@ -115,9 +115,6 @@ assert.match(staleRevoke,/SELECT id FROM \{\$table\} WHERE id=%d AND token_hash=
   'stale OTP invalidation is confirmed by a read-after-write check');
 assert.match(identityMethod,/self::revoke_stale_guest_claim_token\(\$claim\)/,
   'a token with a deleted, merged, account-owned or email-changed ticket is revoked at first confirmed detection');
-assert.match(guestLink,/self::guest_claim_ticket_matches\(\$valid\)/,
-  'cached chatbot reuse also consumes a stale OTP link instead of merely rejecting it');
-
 const guestLinkStart=source.indexOf('public static function guest_link_for_chat(');
 const guestLinkEnd=source.indexOf('private static function claim_guest_access_token(',guestLinkStart);
 const guestLink=source.slice(guestLinkStart,guestLinkEnd);
@@ -125,6 +122,8 @@ assert.match(guestLink,/SELECT \* FROM .*hck_guest_access_tokens/,
   'cached guest chat links reload the complete active claim record before reuse');
 assert.match(guestLink,/self::guest_claim_ticket_matches\(\$valid\)/,
   'cached guest chat links are reused only while the ticket remains bound to the same current guest email');
+assert.match(guestLink,/if \(\$valid && self::guest_claim_ticket_matches\(\$valid\)\) return \$url;/,
+  'cached chatbot reuse also consumes a stale OTP link instead of merely rejecting it');
 
 assert.ok(route.includes('self::claim_guest_access_token((int)$fresh->id,$otp,$user)'),
   'the public claim route delegates the final OTP decision to the locked single-use helper');
