@@ -787,6 +787,151 @@ final class HC_Operations_Console {
         return new WP_Error('agent_profile_metrics_unavailable', 'Operational metrics for this agent are not available in the current support snapshot.');
     }
 
+    /**
+     * Return a paginated history of tickets recorded against, replied to, or
+     * acted on by one authorised Support Agent. It intentionally includes
+     * resolved and closed records; the live queue snapshot is not a history.
+     *
+     * Historical ownership is inferred only from retained assignment, message
+     * author and ticket-log evidence. It never invents an assignment that the
+     * database did not retain.
+     */
+    public static function agent_all_tickets($agent_id, $page = 1, $per_page = 20) {
+        global $wpdb;
+        $agent_id = absint($agent_id);
+        $page = max(1, absint($page));
+        $per_page = max(10, min(50, absint($per_page) ?: 20));
+        if (!$agent_id) {
+            return new WP_Error('invalid_agent_history', 'Choose a valid support agent.');
+        }
+
+        $agent_user = get_userdata($agent_id);
+        if (!$agent_user || !in_array('hc_support_agent', (array) $agent_user->roles, true)) {
+            return new WP_Error('invalid_agent_history_role', 'The selected account is not an active Support Agent.');
+        }
+
+        if (!current_user_can('manage_options')) {
+            $viewer = wp_get_current_user();
+            if (!$viewer || !in_array('hc_support_manager', (array) $viewer->roles, true)
+                || !class_exists('HC_Agent_Team_Management')) {
+                return new WP_Error('agent_history_forbidden', 'Manager or administrator access is required.');
+            }
+            $team = HC_Agent_Team_Management::agents_for_manager((int) $viewer->ID);
+            $team_ids = array_values(array_unique(array_filter(array_map(static function($user) {
+                return is_object($user) ? absint($user->ID ?? 0) : 0;
+            }, (array) $team))));
+            if (!in_array($agent_id, $team_ids, true)) {
+                return new WP_Error('agent_history_scope', 'You can only view ticket history for agents in your own team.');
+            }
+        }
+
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        $hc_messages = $wpdb->prefix . 'hc_ai_escalation_messages';
+        $hck_table = $wpdb->prefix . 'hck_tickets';
+        $hck_messages = $wpdb->prefix . 'hck_ticket_messages';
+        $hck_logs = $wpdb->prefix . 'hck_ticket_logs';
+        $has_hc = self::table_exists($hc_table);
+        $has_hck = self::table_exists($hck_table);
+        if (!$has_hc && !$has_hck) {
+            return array('available' => false, 'rows' => array(), 'total' => 0, 'page' => $page, 'pages' => 1, 'per_page' => $per_page);
+        }
+
+        $totals = array('helpcenter' => 0, 'hck' => 0);
+        $selects = array();
+        $select_args = array();
+
+        if ($has_hc) {
+            $hc_where = array('t.assigned_agent_id=%d', 't.closed_by_agent_id=%d');
+            $hc_args = array($agent_id, $agent_id);
+            if (self::table_exists($hc_messages)) {
+                $hc_where[] = "EXISTS (SELECT 1 FROM {$hc_messages} hm WHERE hm.ticket_id=t.id AND hm.sender_user_id=%d AND hm.sender_type IN ('agent','staff'))";
+                $hc_args[] = $agent_id;
+            }
+            $hc_where_sql = implode(' OR ', $hc_where);
+            $wpdb->last_error = '';
+            $totals['helpcenter'] = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$hc_table} t WHERE ({$hc_where_sql})",
+                $hc_args
+            ));
+            if (!empty($wpdb->last_error)) {
+                return new WP_Error('agent_history_helpcenter_count', 'HelpCenter ticket history could not be counted safely.');
+            }
+
+            $selects[] = "SELECT 'helpcenter' AS source,t.id AS id,CONCAT('HC-',t.id) AS number,
+                COALESCE(NULLIF(t.ai_title,''),NULLIF(t.issue,''),'Support request') AS subject,
+                COALESCE(NULLIF(t.visitor_name,''),'Visitor') AS customer,
+                t.status AS status,COALESCE(NULLIF(t.priority,''),'normal') AS priority,
+                t.created_at AS created_at,COALESCE(t.last_activity,t.closed_at,t.created_at) AS updated_at
+                FROM {$hc_table} t WHERE ({$hc_where_sql})";
+            $select_args = array_merge($select_args, $hc_args);
+        }
+
+        if ($has_hck) {
+            $hck_where = array('COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0))=%d');
+            $hck_args = array($agent_id);
+            if (self::table_exists($hck_messages)) {
+                $hck_where[] = "EXISTS (SELECT 1 FROM {$hck_messages} hm WHERE hm.ticket_id=t.id AND hm.user_id=%d AND (hm.is_admin=1 OR hm.sender_type IN ('agent','staff')) AND hm.is_system=0)";
+                $hck_args[] = $agent_id;
+            }
+            if (self::table_exists($hck_logs)) {
+                $hck_where[] = "EXISTS (SELECT 1 FROM {$hck_logs} hl WHERE hl.ticket_id=t.id AND hl.user_id=%d)";
+                $hck_args[] = $agent_id;
+            }
+            $hck_where_sql = implode(' OR ', $hck_where);
+            $wpdb->last_error = '';
+            $totals['hck'] = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$hck_table} t WHERE (t.merged_into IS NULL OR t.merged_into=0) AND ({$hck_where_sql})",
+                $hck_args
+            ));
+            if (!empty($wpdb->last_error)) {
+                return new WP_Error('agent_history_hck_count', 'HCK Ticket history could not be counted safely.');
+            }
+
+            $selects[] = "SELECT 'hck' AS source,t.id AS id,
+                COALESCE(NULLIF(t.ticket_number,''),CONCAT('HCK-',t.id)) AS number,
+                COALESCE(NULLIF(t.subject,''),'Support request') AS subject,
+                COALESCE(NULLIF(t.customer_name,''),'Customer') AS customer,
+                t.status AS status,COALESCE(NULLIF(t.priority,''),'normal') AS priority,
+                t.created_at AS created_at,COALESCE(t.updated_at,t.closed_at,t.resolved_at,t.created_at) AS updated_at
+                FROM {$hck_table} t WHERE (t.merged_into IS NULL OR t.merged_into=0) AND ({$hck_where_sql})";
+            $select_args = array_merge($select_args, $hck_args);
+        }
+
+        $total = max(0, (int) $totals['helpcenter'] + (int) $totals['hck']);
+        $pages = max(1, (int) ceil($total / $per_page));
+        $page = min($page, $pages);
+        $offset = ($page - 1) * $per_page;
+        $union_sql = implode(' UNION ALL ', $selects);
+        $history_sql = "SELECT * FROM ({$union_sql}) AS agent_ticket_history
+            ORDER BY updated_at DESC,created_at DESC,source ASC,id DESC LIMIT %d OFFSET %d";
+        $history_args = array_merge($select_args, array($per_page, $offset));
+        $wpdb->last_error = '';
+        $rows = $wpdb->get_results($wpdb->prepare($history_sql, $history_args), ARRAY_A);
+        if (!empty($wpdb->last_error) || !is_array($rows)) {
+            return new WP_Error('agent_history_query', 'The complete ticket history could not be loaded. No partial history was displayed.');
+        }
+
+        foreach ($rows as &$row) {
+            $row['id'] = absint($row['id'] ?? 0);
+            $row['source'] = ($row['source'] ?? '') === 'helpcenter' ? 'helpcenter' : 'hck';
+            $row['url'] = $row['source'] === 'helpcenter'
+                ? home_url('/support-agent/?tab=assigned&ticket=' . $row['id'])
+                : home_url('/ticket/admin/view/' . $row['id'] . '/');
+        }
+        unset($row);
+
+        return array(
+            'available' => true,
+            'rows' => $rows,
+            'total' => $total,
+            'page' => $page,
+            'pages' => $pages,
+            'per_page' => $per_page,
+            'helpcenter_total' => (int) $totals['helpcenter'],
+            'hck_total' => (int) $totals['hck'],
+        );
+    }
+
     private static function tickets($days) {
         global $wpdb;
         $hc=array(); $hck=array(); $ht=$wpdb->prefix.'hc_ai_escalations'; $tt=$wpdb->prefix.'hck_tickets';
