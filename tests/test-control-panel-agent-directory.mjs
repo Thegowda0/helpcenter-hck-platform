@@ -7,6 +7,9 @@ const shell = read('helpcenter-hck-platform/helpcenter/admin/control-panel.php')
 const controlPanel = read('helpcenter-hck-platform/helpcenter/class-hc-control-panel.php');
 const portal = read('helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php');
 const teams = read('helpcenter-hck-platform/helpcenter/class-hc-agent-team-management.php');
+const realtime = read('helpcenter-hck-platform/helpcenter/class-hc-realtime.php');
+const liveDirectory = read('helpcenter-hck-platform/helpcenter/assets/js/hc-control-panel-live-directory.js');
+const controlPanelShell = shell;
 
 assert.match(shell, /ctype_digit\(\$cp_subsection\)/,
   'individual agents must have a direct numeric profile URL');
@@ -30,6 +33,22 @@ assert.match(portal, /hck_sync_agent_ticket_capacity/,
 
 assert.match(controlPanel, /public static function render_agent_directory\(\$agent_id = 0\)/,
   'Control Panel must render a server-side agent list and individual profile');
+assert.match(controlPanel, /wp_ajax_hc_cp_agent_snapshot[\s\S]*?ajax_agent_directory_snapshot/,
+  'live directory snapshots use an authenticated AJAX endpoint');
+assert.match(controlPanel, /get_agent_directory_data\(self::agent_directory_scope\(\)\)/,
+  'live snapshots retain server-side manager-team scoping');
+assert.match(controlPanel, /data-hcp-agent-profile/,
+  'individual agent profiles expose a stable live refresh target');
+assert.match(controlPanel, /data-hcp-live-presence/,
+  'individual agent profiles expose a live presence target');
+assert.match(realtime, /agent\.queue[\s\S]*agent\.assignment[\s\S]*agent\.workload/,
+  'staff-wide realtime accepts queue, manager assignment and workload invalidations');
+assert.match(liveDirectory, /HCRealtimeClient\.connect[\s\S]*?channelType: 'support'/,
+  'Control Panel subscribes to the existing authorized staff realtime channel');
+assert.match(liveDirectory, /realtimeConnected \? 20000 : 5000/,
+  'live directory uses bounded polling as a recovery fallback');
+assert.match(controlPanelShell, /hc-control-panel-live-directory\.js/,
+  'the live directory client is attached only to the Agent Directory route');
 assert.match(controlPanel, /method="get" action="[^"]*control-panel\/agent-directory\//,
   'directory filters must use a normal GET request');
 assert.match(controlPanel, /name="availability"/,
@@ -102,6 +121,12 @@ assert.match(controlPanel, /queue_history_page[\s\S]*?queue_history_per_page[\s\
   'the complete queue audit history is available through ordinary GET pagination');
 assert.match(teams, /comment:reason\?reason\.value:''/,
   'legacy manager queue actions include the required comment payload');
+assert.match(teams, /Automatic queue exclusion expiry reached[\s\S]*publish_staff_event\('agent\.queue'/,
+  'automatic queue expiry invalidates the live directory after updating the durable queue state');
+assert.match(portal, /publish_staff_event\('agent\.workload'/,
+  'HelpCenter ticket ownership and closure changes publish workload invalidations');
+assert.match(liveDirectory, /visibilitychange[\s\S]*?refresh\(\)/,
+  'the live directory reconciles immediately when a backgrounded tab becomes visible');
 
 const legacyBulkDeleteStart = portal.indexOf('public static function bulk_delete_agents()');
 const legacyBulkDeleteEnd = portal.indexOf('public static function search_agents()', legacyBulkDeleteStart);

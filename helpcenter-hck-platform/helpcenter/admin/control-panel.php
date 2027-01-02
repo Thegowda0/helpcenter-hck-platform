@@ -399,6 +399,12 @@ button,input{font:inherit}
 .hcp-directory-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:0 0 16px}
 .hcp-directory-toolbar h2{margin:0;font-size:18px;letter-spacing:-.03em}
 .hcp-directory-toolbar p{margin:6px 0 0;color:var(--hcp-muted);font-size:10px;line-height:1.6}
+.hcp-live-update-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px;color:var(--hcp-muted);font-size:9px;font-weight:650}
+.hcp-live-update-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#d29a39;box-shadow:0 0 0 3px rgba(210,154,57,.12)}
+.hcp-live-update-status.is-connected .hcp-live-update-dot{background:#20a36b;box-shadow:0 0 0 3px rgba(32,163,107,.12)}
+.hcp-live-update-status.is-reconnecting .hcp-live-update-dot{background:#d29a39}
+.hcp-live-update-status [data-hcp-live-updated]{margin-left:auto;color:#98a2b3;font-weight:500;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.hcp-live-update-status [data-hcp-live-updated]{margin-left:0;width:100%}}
 .hcp-directory-filters{display:grid;grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(125px,1fr)) minmax(125px,1fr) auto auto;align-items:end;gap:9px;margin:0 0 17px;padding:13px;border:1px solid var(--hcp-line);border-radius:12px;background:#fff}
 .hcp-directory-filters label{display:grid;gap:5px;color:#68758b;font-size:9px;font-weight:750}
 .hcp-directory-filters input,.hcp-directory-filters select{width:100%;min-height:35px;padding:7px 8px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
@@ -668,6 +674,20 @@ button,input{font:inherit}
     </div>
 </main>
 </div>
+<?php if ($cp_valid && $cp_section === 'agent-directory'): ?>
+<script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script>
+<script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
+<script>
+window.HCCPAgentDirectory = <?php echo wp_json_encode(array(
+    'ajaxUrl' => admin_url('admin-ajax.php'),
+    'nonce' => wp_create_nonce('hc_cp_agent_snapshot'),
+    'realtimeNonce' => wp_create_nonce('hc_agent_portal'),
+    'agentId' => (int) $cp_agent_id,
+    'directoryUrl' => home_url('/control-panel/agent-directory/'),
+)); ?>;
+</script>
+<script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-control-panel-live-directory.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-control-panel-live-directory.js') ? filemtime(HC_PATH . 'assets/js/hc-control-panel-live-directory.js') : HC_VERSION)); ?>"></script>
+<?php endif; ?>
 <script>
 (function () {
     if (window.location.hash.toLowerCase() === '#hc-ai-tab-knowledge') {

@@ -862,6 +862,7 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
         }
         $queue_after = $queue_count();
         if ($queue_after !== null) $stats['queue_after'] = $queue_after;
+        if ($assigned > 0 && class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload');
         if ($stats['assigned_count'] > 0) {
             $outcome = $stats['queue_after'] === 0 ? 'assigned_all' : 'partially_assigned';
         } elseif ($stats['database_write_errors'] > 0) {

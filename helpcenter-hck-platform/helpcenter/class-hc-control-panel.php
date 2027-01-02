@@ -504,7 +504,7 @@ final class HC_Control_Panel {
         <?php if (!$agents): ?>
             <div class="hcp-empty-state">No agents match these filters. Clear the filters or check the manager assignment and queue settings.</div>
         <?php else: ?>
-            <div class="hcp-agent-card-grid">
+            <div class="hcp-agent-card-grid" id="hcpAgentDirectoryGrid">
                 <?php foreach ($agents as $agent):
                     $id = absint($agent['id']);
                     $hc_queue = $agent['queue']['helpcenter'] ?? array();

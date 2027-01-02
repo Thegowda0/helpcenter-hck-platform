@@ -414,6 +414,7 @@ final class HC_Agent_Team_Management {
         if (absint(get_user_meta($agent_id, 'hc_support_manager_id', true)) !== $manager_id) {
             error_log('[HelpCenter teams] Manager relationship committed but its profile metadata mirror could not be synchronized for agent ' . $agent_id . '.');
         }
+        if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.assignment', array('agent_id' => $agent_id, 'manager_id' => $manager_id));
         return true;
     }
 
@@ -607,6 +608,7 @@ final class HC_Agent_Team_Management {
             $wpdb->query('ROLLBACK');
             return new WP_Error('queue_update_commit_failed', 'The queue change and its audit record could not be committed. Refresh before retrying.');
         }
+        if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.queue', array('agent_id' => $user_id, 'product' => $product, 'excluded' => (bool) $excluded));
         wp_clear_scheduled_hook('hc_agent_team_expire_queue_exclusion', array($user_id, $product));
         if ($excluded && $expiry_timestamp && !wp_schedule_single_event($expiry_timestamp, 'hc_agent_team_expire_queue_exclusion', array($user_id, $product))) {
             error_log('[HelpCenter teams] Could not schedule queue exclusion expiry for agent ' . $user_id . ' (' . $product . '). The expiry remains enforced when the queue is next evaluated.');
@@ -675,6 +677,7 @@ final class HC_Agent_Team_Management {
         }
         if ($updated === 0) return; // A newer admin change won the expiry race.
         self::audit(0, $user_id, 'queue_' . $product, $old, array('excluded'=>false,'reason'=>'','expires_at'=>'','expired'=>true), 'Automatic queue exclusion expiry reached.');
+        if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.queue', array('agent_id' => $user_id, 'product' => $product, 'excluded' => false));
         if ($product === 'helpcenter' && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
         if ($product === 'hck' && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'queue_exclusion_expired');
     }

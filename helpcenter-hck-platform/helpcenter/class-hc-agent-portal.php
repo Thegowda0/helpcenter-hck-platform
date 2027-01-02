@@ -6762,6 +6762,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $mins=max(0,min(240,absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7'))));
         if($mins) $wpdb->update($wpdb->prefix.'hc_ai_support_presence',array('cooldown_until'=>wp_date('Y-m-d H:i:s',time()+$mins*MINUTE_IN_SECONDS)),array('user_id'=>$uid));
         HC_Realtime::schedule_outbox_flush();
+        HC_Realtime::publish_staff_event('agent.workload');
         if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_agent_generate_handover_summary',array((int)$id));
         if(!wp_next_scheduled('hc_agent_generate_handover_summary',array((int)$id))) wp_schedule_single_event(time()+2,'hc_agent_generate_handover_summary',array((int)$id));
         if(class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
@@ -7061,7 +7062,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             wp_send_json_error(array('message'=>'Ticket reassignment could not be committed. Please refresh the ticket before retrying.'),500);
         }
         if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
-        if(class_exists('HC_Realtime')) HC_Realtime::schedule_outbox_flush();
+        if(class_exists('HC_Realtime')) {
+            HC_Realtime::schedule_outbox_flush();
+            HC_Realtime::publish_staff_event('agent.workload');
+        }
         $ticket=$locked_ticket;
         if($target) wp_clear_scheduled_hook('hc_ai_escalation_timeout',array((int)$id));
         if($target_id) {
