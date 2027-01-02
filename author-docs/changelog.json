@@ -2,6 +2,19 @@
   {
     "date": "2027-01-02",
     "type": "Fixed",
+    "title": "Control Panel root, mobile Operations and separate agent ticket history",
+    "summary": "The Control Panel root is explicitly normalized to Overview, Support Operations collapses cleanly on tablets and phones, and complete agent ticket history now opens on a separate page with search and filters.",
+    "items": [
+      "Normalize /control-panel/ from the canonical site path so stale custom query variables cannot turn the Overview route into Page not found.",
+      "Extend the Support Operations off-canvas menu and full-width content layout through 1024px, including anchor-based navigation, with CSS and JavaScript using the same breakpoint.",
+      "Remove old #hc-ai-tab- fragments during early page-head parsing, including old bookmarked fragments with suffixes.",
+      "Move View all tickets out of the agent profile table into /control-panel/agent-directory/{agent-id}/tickets/ while leaving Currently assigned work in the profile.",
+      "Add bookmarkable GET filters for HelpCenter/HCK product, status, priority, ticket/customer search and created-date range, with pagination and manager team scoping."
+    ]
+  },
+  {
+    "date": "2027-01-02",
+    "type": "Fixed",
     "title": "Control Panel routes, typography and agent ticket history",
     "summary": "The Control Panel route recovery and standalone typography/icon rendering have been hardened. Users & Roles now lists all WordPress accounts with search and sorting, and agent profiles include a separate paginated history of handled tickets.",
     "items": [
