@@ -463,14 +463,18 @@ final class HC_Control_Panel {
                 'hck_workload_available' => !empty($agent['hck_workload_available']),
                 'tickets' => array(
                     'helpcenter' => array(
+                        'available' => !empty($hc['available']),
                         'total' => max(0, (int) ($hc['total'] ?? 0)),
                         'active' => max(0, (int) ($hc['active'] ?? 0)),
                         'waiting' => max(0, (int) ($hc['waiting'] ?? 0)),
+                        'resolved' => max(0, (int) ($hc['resolved'] ?? 0)),
                     ),
                     'hck' => array(
+                        'available' => !empty($hck['available']),
                         'total' => max(0, (int) ($hck['total'] ?? 0)),
                         'active' => max(0, (int) ($hck['active'] ?? 0)),
                         'waiting' => max(0, (int) ($hck['waiting'] ?? 0)),
+                        'resolved' => max(0, (int) ($hck['resolved'] ?? 0)),
                     ),
                 ),
                 'queue' => array(
@@ -622,6 +626,12 @@ final class HC_Control_Panel {
         $id = absint($agent['id']);
         $hc_queue = $agent['queue']['helpcenter'] ?? array();
         $hck_queue = $agent['queue']['hck'] ?? array();
+        $hc_records = (array) ($agent['tickets']['helpcenter'] ?? array());
+        $hck_records = (array) ($agent['tickets']['hck'] ?? array());
+        $hc_open_work = max(0, (int) ($hc_records['total'] ?? 0) - (int) ($hc_records['resolved'] ?? 0));
+        $hck_open_work = max(0, (int) ($hck_records['total'] ?? 0) - (int) ($hck_records['resolved'] ?? 0));
+        $hc_workload_verified = !empty($hc_records['available']);
+        $hck_workload_verified = !empty($hck_records['available']);
         $hc_capacity = is_numeric($agent['helpcenter_capacity'] ?? null) ? (int) $agent['helpcenter_capacity'] : 1;
         $hck_capacity = is_numeric($agent['hck_capacity'] ?? null) ? (int) $agent['hck_capacity'] : 15;
         $hc_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'helpcenter') : 'global';
@@ -693,21 +703,41 @@ final class HC_Control_Panel {
                 <?php if ($hck_source === 'individual') self::render_directory_action_form($id, 'reset_hck_capacity', 'Use Team / Global Default'); ?>
             </section>
 
-            <section class="hcp-form-card">
-                <h3>Queue Participation</h3>
-                <p>Excluding an agent prevents new automatic assignments for that product, but does not change availability or existing work.</p>
+            <section class="hcp-form-card hcp-queue-access-card">
+                <h3>Queue Participation &amp; Read-only Access</h3>
+                <p>Removing an agent from a product queue switches that product to read-only. They can still view existing records and download attachments, but cannot reply, send messages, add notes, claim, edit, upload or receive new assignments. HelpCenter and HCK are checked independently.</p>
                 <?php foreach (array('helpcenter'=>'HelpCenter','hck'=>'HCK Ticket') as $product => $label):
                     $state = $product === 'helpcenter' ? $hc_queue : $hck_queue;
+                    $excluded = !empty($state['excluded']);
+                    $records = $product === 'helpcenter' ? $hc_records : $hck_records;
+                    $workload_verified = $product === 'helpcenter' ? $hc_workload_verified : $hck_workload_verified;
+                    $unresolved = $product === 'helpcenter' ? $hc_open_work : $hck_open_work;
+                    $can_remove = $workload_verified && $unresolved === 0;
                 ?>
                     <div class="hcp-queue-editor" data-hcp-queue-product="<?php echo esc_attr($product); ?>">
-                        <div><strong><?php echo esc_html($label); ?></strong><small data-hcp-queue-state-label><?php echo !empty($state['excluded']) ? 'Excluded from new assignments' : 'Included in automatic assignment'; ?><?php if (!empty($state['expires_at'])) echo ' · Until ' . esc_html($state['expires_at']); ?></small></div>
+                        <div class="hcp-queue-editor-head">
+                            <div><strong><?php echo esc_html($label); ?></strong><small data-hcp-queue-state-label><?php echo $excluded ? 'Removed from queue · read-only access' : 'Included · eligible for new assignments'; ?><?php if (!empty($state['expires_at'])) echo ' · Until ' . esc_html($state['expires_at']); ?></small></div>
+                            <span class="hcp-queue-mode <?php echo $excluded ? 'is-readonly' : 'is-included'; ?>" data-hcp-queue-mode><?php echo $excluded ? 'READ-ONLY' : 'IN QUEUE'; ?></span>
+                        </div>
+                        <p class="hcp-queue-workload <?php echo !$workload_verified ? 'is-unknown' : ($unresolved > 0 ? 'has-open-work' : 'is-clear'); ?>" data-hcp-queue-workload>
+                            <?php if (!$workload_verified): ?>
+                                Workload could not be verified. Queue removal is blocked until the record count is available.
+                            <?php elseif ($unresolved > 0): ?>
+                                <?php echo (int) $unresolved; ?> unresolved assigned record(s) (<?php echo (int) ($records['active'] ?? 0); ?> active · <?php echo (int) ($records['waiting'] ?? 0); ?> waiting). Resolve or close every assigned record before removal.
+                            <?php else: ?>
+                                No unresolved assigned work. This agent is eligible for queue removal.
+                            <?php endif; ?>
+                        </p>
                         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form">
                             <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="queue"><input type="hidden" name="product" value="<?php echo esc_attr($product); ?>">
                             <?php wp_nonce_field('hc_cp_agent_action'); ?>
-                            <label><span>Participation</span><select name="excluded"><option value="0" <?php selected(empty($state['excluded'])); ?>>Include in queue</option><option value="1" <?php selected(!empty($state['excluded'])); ?>>Exclude from queue</option></select></label>
-                            <label><span>Manager comment (required)</span><textarea name="comment" rows="3" maxlength="2000" required placeholder="Explain this queue change."></textarea><small>Required for both exclusion and restoration. This is retained in the audit history.</small></label>
-                            <label><span>Expiry (optional)</span><input type="datetime-local" name="expires_at" value="<?php echo !empty($state['expires_at']) ? esc_attr(mysql2date('Y-m-d\\TH:i', $state['expires_at'])) : ''; ?>"><small>Leave blank for permanent exclusion until manually re-enabled.</small></label>
-                            <button type="submit" class="hcp-small-button"><?php echo !empty($state['excluded']) ? 'Save Queue State' : 'Update Queue State'; ?></button>
+                            <label><span>Queue access</span><select name="excluded">
+                                <option value="0" <?php selected(!$excluded); ?>>Restore queue access</option>
+                                <option value="1" <?php selected($excluded); ?> <?php disabled(!$excluded && !$can_remove); ?>>Remove from queue (read-only)</option>
+                            </select></label>
+                            <label><span>Manager comment (required)</span><textarea name="comment" rows="3" maxlength="2000" required placeholder="<?php echo $excluded ? 'Explain why queue access is being restored.' : 'Explain why this agent should be removed from the queue.'; ?>"></textarea><small>Saved with your name, email and timestamp in the permanent queue audit history.</small></label>
+                            <label><span>Expiry (optional)</span><input type="datetime-local" name="expires_at" value="<?php echo $excluded && !empty($state['expires_at']) ? esc_attr(mysql2date('Y-m-d\\TH:i', $state['expires_at'])) : ''; ?>"><small>Leave blank for permanent removal until a manager restores access.</small></label>
+                            <button type="submit" class="hcp-small-button" <?php disabled(!$excluded && !$can_remove); ?>><?php echo $excluded ? 'Restore Queue Access' : ($can_remove ? 'Remove from Queue' : 'Resolve / Verify Work First'); ?></button>
                         </form>
                     </div>
                 <?php endforeach; ?>

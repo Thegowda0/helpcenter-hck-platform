@@ -450,6 +450,16 @@ button,input{font:inherit}
 .hcp-capacity-form input{width:100%;min-height:37px;padding:7px 9px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;font:inherit;font-size:10px}
 .hcp-capacity-form small,.hcp-queue-editor small{display:block;color:#8c97a9;font-size:8px;font-weight:500;line-height:1.5}
 .hcp-queue-editor{padding:12px 0;border-top:1px solid #edf0f5}
+.hcp-queue-editor-head{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.hcp-queue-editor-head>div{min-width:0}
+.hcp-queue-mode{display:inline-flex;align-items:center;flex:0 0 auto;padding:5px 8px;border-radius:99px;font-size:8px;font-weight:850;letter-spacing:.07em}
+.hcp-queue-mode.is-readonly{border:1px solid #f0dfc7;background:#fff7eb;color:#98601d}
+.hcp-queue-mode.is-included{border:1px solid #d7ecdf;background:#f2fbf5;color:#26734f}
+.hcp-queue-workload{margin:9px 0 10px;padding:9px 10px;border:1px solid #edf0f5;border-radius:8px;background:#f8f9fc;color:#66728a;font-size:9px;line-height:1.55}
+.hcp-queue-workload.has-open-work{border-color:#f0dfc7;background:#fff8ef;color:#93601f}
+.hcp-queue-workload.is-unknown{border-color:#f0d8d8;background:#fff6f6;color:#a44444}
+.hcp-queue-workload.is-clear{border-color:#d8ecdf;background:#f4fbf6;color:#28714f}
+.hcp-queue-editor form button:disabled,.hcp-queue-editor select option:disabled{opacity:.55}
 .hcp-queue-editor>div>strong{font-size:10px}
 .hcp-queue-editor>div>small{margin-top:3px}
 .hcp-queue-editor form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
@@ -459,6 +469,7 @@ button,input{font:inherit}
 .hcp-queue-editor textarea{min-height:76px;resize:vertical;line-height:1.5}
 .hcp-queue-editor form label:has(textarea){grid-column:1/-1}
 .hcp-queue-editor form button{justify-self:start}
+.hcp-queue-editor form button:disabled{cursor:not-allowed;filter:saturate(.4);opacity:.6}
 .hcp-agent-history-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .hcp-agent-history-table{width:100%;min-width:760px;border-collapse:collapse;font-size:11px}
 .hcp-agent-history-table th,.hcp-agent-history-table td{padding:10px 9px;border-bottom:1px solid var(--hcp-line);text-align:left;vertical-align:top}

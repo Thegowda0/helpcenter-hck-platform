@@ -125,8 +125,8 @@
         var queueState = make('div', 'hcp-agent-queue-state');
         var hcExcluded = !!(agent.queue && agent.queue.helpcenter && agent.queue.helpcenter.excluded);
         var hckExcluded = !!(agent.queue && agent.queue.hck && agent.queue.hck.excluded);
-        queueState.appendChild(make('span', hcExcluded ? 'is-excluded' : 'is-included', 'HelpCenter: ' + (hcExcluded ? 'Excluded' : 'In queue')));
-        queueState.appendChild(make('span', hckExcluded ? 'is-excluded' : 'is-included', 'HCK: ' + (hckExcluded ? 'Excluded' : 'In queue')));
+        queueState.appendChild(make('span', hcExcluded ? 'is-excluded' : 'is-included', 'HelpCenter: ' + (hcExcluded ? 'Read-only' : 'In queue')));
+        queueState.appendChild(make('span', hckExcluded ? 'is-excluded' : 'is-included', 'HCK: ' + (hckExcluded ? 'Read-only' : 'In queue')));
         card.appendChild(queueState);
 
         var footer = make('footer');
@@ -187,13 +187,44 @@
             var state = agent.queue && agent.queue[product] ? agent.queue[product] : {};
             var excluded = !!state.excluded;
             var stateLabel = editor.querySelector('[data-hcp-queue-state-label]');
-            text(stateLabel, (excluded ? 'Excluded from new assignments' : 'Included in automatic assignment') +
+            text(stateLabel, (excluded ? 'Removed from queue · read-only access' : 'Included · eligible for new assignments') +
                 (state.expires_at ? ' · Until ' + state.expires_at : ''));
 
+            var modeBadge = editor.querySelector('[data-hcp-queue-mode]');
+            if (modeBadge) {
+                modeBadge.classList.toggle('is-readonly', excluded);
+                modeBadge.classList.toggle('is-included', !excluded);
+                text(modeBadge, excluded ? 'READ-ONLY' : 'IN QUEUE');
+            }
+
+            var records = agent.tickets && agent.tickets[product] ? agent.tickets[product] : {};
+            var workloadVerified = !!records.available;
+            var unresolved = Math.max(0, (Number(records.total) || 0) - (Number(records.resolved) || 0));
+            var workload = editor.querySelector('[data-hcp-queue-workload]');
+            if (workload) {
+                workload.classList.toggle('is-unknown', !workloadVerified);
+                workload.classList.toggle('has-open-work', workloadVerified && unresolved > 0);
+                workload.classList.toggle('is-clear', workloadVerified && unresolved === 0);
+                text(workload, !workloadVerified
+                    ? 'Workload could not be verified. Queue removal is blocked until the record count is available.'
+                    : unresolved > 0
+                        ? unresolved + ' unresolved assigned record(s) (' + (Number(records.active) || 0) + ' active · ' + (Number(records.waiting) || 0) + ' waiting). Resolve or close every assigned record before removal.'
+                        : 'No unresolved assigned work. This agent is eligible for queue removal.');
+            }
+
             var select = editor.querySelector('select[name="excluded"]');
+            var removeOption = select ? select.querySelector('option[value="1"]') : null;
+            var blocked = !excluded && (!workloadVerified || unresolved > 0);
+            if (removeOption) removeOption.disabled = blocked;
             if (select && document.activeElement !== select) select.value = excluded ? '1' : '0';
+            var submit = editor.querySelector('button[type="submit"]');
+            if (submit) {
+                submit.disabled = blocked;
+                text(submit, excluded ? 'Restore Queue Access' : (blocked ? 'Resolve / Verify Work First' : 'Remove from Queue'));
+            }
+
             var expiry = editor.querySelector('input[name="expires_at"]');
-            if (expiry && document.activeElement !== expiry) expiry.value = state.expires_at ? state.expires_at.replace(' ', 'T').slice(0, 16) : '';
+            if (expiry && document.activeElement !== expiry) expiry.value = excluded && state.expires_at ? state.expires_at.replace(' ', 'T').slice(0, 16) : '';
         });
     }
 

@@ -1686,7 +1686,7 @@ button,input,textarea,select{font-family:inherit}
  <div class="hc-followup-ticket-reference"><span>NEW HCK TICKET</span><strong id="handoffTicketNumber">—</strong></div>
  <div class="hc-followup-receipt-status" id="handoffMeta"><span><i class="fa-solid fa-envelope" aria-hidden="true"></i><span>Customer email status</span><strong>Not confirmed</strong></span><span><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>Follow-up email status</span><strong>Not confirmed</strong></span><span><i class="fa-solid fa-lock" aria-hidden="true"></i><span>Original conversation</span><strong>Read-only</strong></span></div>
  <div class="hc-followup-receipt-footer"><p><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> The original AI and human-support history is preserved. The private handoff brief is visible only to support agents.</p><button type="button" id="handoffContinue" class="hc-followup-continue">Continue in HCK ticket <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>
-</section><section class="hc-handoff-brief-panel hc-handoff-brief-card" id="hckHandoffBrief" hidden aria-label="Agent handoff brief"><header class="hc-handoff-brief-card-head"><span class="hc-handoff-brief-card-icon"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i></span><span><strong>Agent handoff brief</strong><small><i class="fa-solid fa-lock" aria-hidden="true"></i> Internal · support agents only</small></span><span class="hc-handoff-brief-card-tag">CONTEXT</span></header><div class="hc-handoff-brief-body" id="hckHandoffBriefBody"></div></section><div class="chatbody" id="messages"></div><div class="closed hidden" id="closedBanner"></div><div class="compose" id="composer"><div class="hc-compose-toolbar hc-compose-toolbar-legacy"><div class="hc-compose-modes"><button type="button" class="hc-compose-mode active" data-compose-mode="reply"><i class="fa-regular fa-comment"></i> Reply</button><button type="button" class="hc-compose-mode" data-compose-mode="note"><i class="fa-solid fa-lock"></i> Private note</button></div><div class="hc-compose-actions"><span class="hc-quick-replies-label">Reply suggestions</span></div></div><textarea id="replyText" placeholder="Write a professional reply…" rows="2" aria-label="Write a reply"></textarea><div id="hcQuickReplySuggestions" class="hc-quick-reply-suggestions" hidden aria-live="polite"></div><div class="assist"><button class="btn hc-tool-icon" type="button" data-assist="grammar" data-tooltip="Grammar Check" aria-label="Grammar Check" title="Grammar Check"><i class="fa-solid fa-spell-check" aria-hidden="true"></i></button><button class="btn hc-tool-icon" type="button" data-assist="expand" data-tooltip="Expand Professionally" aria-label="Expand Professionally" title="Expand Professionally"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></button><button class="btn hc-tool-icon" type="button" data-assist="context" data-tooltip="Rewrite Using Context" aria-label="Rewrite Using Context" title="Rewrite Using Context"><i class="fa-solid fa-comments" aria-hidden="true"></i></button><button class="btn hc-tool-icon" id="attach" type="button" data-tooltip="Attachment" aria-label="Attachment" title="Attachment"><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button><input type="file" id="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.txt,.csv,.pdf,.zip" hidden></div><div id="stagedAttachments" class="staged-attachments" hidden></div><div class="upload-progress" id="uploadProgress" hidden><div class="upload-progress-track"><span id="uploadProgressBar"></span></div><small id="uploadProgressText">Preparing upload…</small></div><div class="actions hc-send-compat" hidden aria-hidden="true"><button class="primary" id="send" type="button" tabindex="-1" aria-hidden="true" hidden><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send reply</button></div></div></div></main><div class="details-scrim" id="detailsScrim"></div><div class="inbox-scrim" id="inboxScrim"></div><aside class="details" id="details">
+</section><section class="hc-handoff-brief-panel hc-handoff-brief-card" id="hckHandoffBrief" hidden aria-label="Agent handoff brief"><header class="hc-handoff-brief-card-head"><span class="hc-handoff-brief-card-icon"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i></span><span><strong>Agent handoff brief</strong><small><i class="fa-solid fa-lock" aria-hidden="true"></i> Internal · support agents only</small></span><span class="hc-handoff-brief-card-tag">CONTEXT</span></header><div class="hc-handoff-brief-body" id="hckHandoffBriefBody"></div></section><div class="chatbody" id="messages"></div><div class="closed hidden" id="closedBanner"></div><div class="hc-agent-readonly-banner" id="hcQueueReadOnlyBanner" role="status" aria-live="polite" hidden></div><div class="compose" id="composer"><div class="hc-compose-toolbar hc-compose-toolbar-legacy"><div class="hc-compose-modes"><button type="button" class="hc-compose-mode active" data-compose-mode="reply"><i class="fa-regular fa-comment"></i> Reply</button><button type="button" class="hc-compose-mode" data-compose-mode="note"><i class="fa-solid fa-lock"></i> Private note</button></div><div class="hc-compose-actions"><span class="hc-quick-replies-label">Reply suggestions</span></div></div><textarea id="replyText" placeholder="Write a professional reply…" rows="2" aria-label="Write a reply"></textarea><div id="hcQuickReplySuggestions" class="hc-quick-reply-suggestions" hidden aria-live="polite"></div><div class="assist"><button class="btn hc-tool-icon" type="button" data-assist="grammar" data-tooltip="Grammar Check" aria-label="Grammar Check" title="Grammar Check"><i class="fa-solid fa-spell-check" aria-hidden="true"></i></button><button class="btn hc-tool-icon" type="button" data-assist="expand" data-tooltip="Expand Professionally" aria-label="Expand Professionally" title="Expand Professionally"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></button><button class="btn hc-tool-icon" type="button" data-assist="context" data-tooltip="Rewrite Using Context" aria-label="Rewrite Using Context" title="Rewrite Using Context"><i class="fa-solid fa-comments" aria-hidden="true"></i></button><button class="btn hc-tool-icon" id="attach" type="button" data-tooltip="Attachment" aria-label="Attachment" title="Attachment"><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button><input type="file" id="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.txt,.csv,.pdf,.zip" hidden></div><div id="stagedAttachments" class="staged-attachments" hidden></div><div class="upload-progress" id="uploadProgress" hidden><div class="upload-progress-track"><span id="uploadProgressBar"></span></div><small id="uploadProgressText">Preparing upload…</small></div><div class="actions hc-send-compat" hidden aria-hidden="true"><button class="primary" id="send" type="button" tabindex="-1" aria-hidden="true" hidden><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send reply</button></div></div></div></main><div class="details-scrim" id="detailsScrim"></div><div class="inbox-scrim" id="inboxScrim"></div><aside class="details" id="details">
 <div class="details-mobile-head"><strong>Customer &amp; ticket context</strong><button type="button" class="icon-btn" id="closeDetails" aria-label="Close details"><i class="fa-solid fa-xmark"></i></button></div>
 <div class="hc-context-heading"><div class="hc-customer-avatar" id="contextAvatar">C</div><div class="hc-context-customer"><strong id="contextCustomerName">Select a ticket</strong><small id="contextCustomerEmail">Customer profile</small></div></div>
 <nav class="hc-context-icons" id="hcContextIcons" aria-label="Ticket information sections">
@@ -2648,7 +2648,10 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
 </div>
 <div class="hc-crm-modal" id="hcCustomerModal" hidden role="dialog" aria-modal="true" aria-labelledby="hcCustomerTitle"><div class="hc-crm-backdrop" data-crm-close></div><div class="hc-crm-dialog"><header><div><small>CUSTOMER PROFILE</small><h3 id="hcCustomerTitle">Update customer details</h3></div><button type="button" class="icon-btn" data-crm-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></header><p>These changes apply to this HelpCenter conversation record only. They do not change the customer's WordPress login.</p><label for="hcCustomerName">Customer name</label><input id="hcCustomerName" type="text" maxlength="190"><label for="hcCustomerEmail">Customer email</label><input id="hcCustomerEmail" type="email" maxlength="190"><footer><button type="button" class="btn" data-crm-close>Cancel</button><button type="button" class="primary" id="saveCustomerDetails">Save customer</button></footer></div></div>
 <div class="hc-crm-modal" id="hcSideThreadModal" hidden role="dialog" aria-modal="true" aria-labelledby="hcSideThreadTitle"><div class="hc-crm-backdrop" data-crm-close></div><div class="hc-crm-dialog hc-side-thread-dialog"><header><div><small>PRIVATE AGENT THREAD</small><h3 id="hcSideThreadTitle">Side conversation</h3></div><button type="button" class="icon-btn" data-crm-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></header><div id="hcSideThreadMessages" class="hc-side-thread-messages"></div><label for="hcSideThreadReply">Reply privately</label><textarea id="hcSideThreadReply" rows="3" placeholder="Write a private message to the other agent…"></textarea><footer><button type="button" class="btn" data-crm-close>Close</button><button type="button" class="primary" id="sendSideThreadReply">Send private reply</button></footer></div></div>
-        <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script><script data-cfasync="false">const HCAG={ajax:<?php echo wp_json_encode($ajax); ?>,nonce:<?php echo wp_json_encode($nonce); ?>,hckNonce:<?php echo wp_json_encode($hck_nonce); ?>,agentName:<?php echo wp_json_encode($u->display_name?:$u->user_login); ?>,agentBase:<?php echo wp_json_encode(home_url('/support-agent/')); ?>,route:{ticket:<?php echo (int)$route_ticket; ?>,tab:<?php echo wp_json_encode($route_tab); ?>,view:<?php echo wp_json_encode($route_view); ?>},quickReplies:<?php echo wp_json_encode(self::quick_reply_templates()); ?>,maxFiles:<?php echo (int)max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3')))); ?>,currentUserId:<?php echo (int)get_current_user_id(); ?>,initialAvailable:<?php echo $initial_available?'true':'false'; ?>,alertsEnabled:<?php echo HC_Core::get_setting('hc_ai_support_notifications_enabled','1')==='1'?'true':'false'; ?>,browserAlertsEnabled:<?php echo HC_Core::get_setting('hc_ai_support_browser_notifications','1')==='1'?'true':'false'; ?>,alertSound:<?php echo wp_json_encode(HC_Core::get_setting('hc_ai_support_alert_sound','urgent')); ?>,alertVolume:<?php echo (float)max(0.2,min(1,(float)HC_Core::get_setting('hc_ai_support_alert_volume','0.9'))); ?>,alertSoundUrl:<?php echo wp_json_encode(esc_url(get_option('hc_ai_support_alert_sound_upload_url',''))); ?>};</script><script data-cfasync="false">
+        <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script><script data-cfasync="false">const HCAG={ajax:<?php echo wp_json_encode($ajax); ?>,nonce:<?php echo wp_json_encode($nonce); ?>,hckNonce:<?php echo wp_json_encode($hck_nonce); ?>,agentName:<?php echo wp_json_encode($u->display_name?:$u->user_login); ?>,agentBase:<?php echo wp_json_encode(home_url('/support-agent/')); ?>,route:{ticket:<?php echo (int)$route_ticket; ?>,tab:<?php echo wp_json_encode($route_tab); ?>,view:<?php echo wp_json_encode($route_view); ?>},quickReplies:<?php echo wp_json_encode(self::quick_reply_templates()); ?>,maxFiles:<?php echo (int)max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3')))); ?>,currentUserId:<?php echo (int)get_current_user_id(); ?>,initialAvailable:<?php echo $initial_available?'true':'false'; ?>,alertsEnabled:<?php echo HC_Core::get_setting('hc_ai_support_notifications_enabled','1')==='1'?'true':'false'; ?>,browserAlertsEnabled:<?php echo HC_Core::get_setting('hc_ai_support_browser_notifications','1')==='1'?'true':'false'; ?>,alertSound:<?php echo wp_json_encode(HC_Core::get_setting('hc_ai_support_alert_sound','urgent')); ?>,alertVolume:<?php echo (float)max(0.2,min(1,(float)HC_Core::get_setting('hc_ai_support_alert_volume','0.9'))); ?>,alertSoundUrl:<?php echo wp_json_encode(esc_url(get_option('hc_ai_support_alert_sound_upload_url',''))); ?>,readOnlyQueues:<?php echo wp_json_encode(array(
+ 'helpcenter'=>!self::workspace_note_supervisor() && class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::is_queue_excluded(get_current_user_id(),'helpcenter'),
+ 'hck'=>!self::workspace_note_supervisor() && class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::is_queue_excluded(get_current_user_id(),'hck')
+)); ?>};</script><script data-cfasync="false">
         (()=>{
  const $=s=>document.querySelector(s),layout=$('#layout');
  if(window.location.hash.toLowerCase()==='#hc-ai-tab-knowledge'){
@@ -2680,6 +2683,60 @@ function agentRouteUrl(options={}){
 
   // Initialize CRM composer state before registering handlers that read it.
   let crmComposerMode='reply', crmCurrentTicket=null, crmPrivateNotes=[], crmSideRows=[], crmCurrentSide=0, activeHckPrivateNotes=[];
+  function isAgentQueueReadOnly(product){
+   const key=String(product||'helpcenter');
+   return !!(HCAG.readOnlyQueues&&HCAG.readOnlyQueues[key]);
+  }
+  function syncAgentQueueReadOnly(){
+   const product=Number(activeHck)>0?'hck':'helpcenter';
+   const readOnly=isAgentQueueReadOnly(product);
+   const banner=$('#hcQueueReadOnlyBanner');
+   if(banner){
+    banner.hidden=!readOnly;
+    banner.textContent=readOnly
+     ? 'Your '+(product==='hck'?'HCK Ticket':'HelpCenter')+' queue access is read-only. You can still view existing records and download their attachments, but cannot reply, send messages, add notes, claim, edit or upload new files. Ask your manager to restore queue access.'
+     : '';
+   }
+   const selectors=[
+    '#composer textarea','#composer input','#composer button','#claim','#close',
+    '#assignAgent','#assignAgentSearch','#editTicketTitle','#saveTicketMeta',
+    '#prioritySelect','#ticketStatusSelect','#subStatusSelect','#ticketTagsInput',
+    '#editCustomer','#editCustomerInline','#composeEmail','#newSideConversation',
+    '#openInternalNoteModal','#generateSummary','#convertLiveToHck',
+    '#sendCustomerEmail','#saveCustomerDetails','#sendSideThreadReply',
+    '#saveInternalNote','#hcTitleEditSave','#hcInternalNoteText',
+    '#hcSideThreadReply','#hcEmailSubject','#hcEmailMessage',
+    '#hcCustomerName','#hcCustomerEmail','#hcFollowupSubject','#hcFollowupMessage',
+    '#hckPriority','#hckStatus','#hckInternalNote','#hckReplyText'
+   ].join(',');
+   document.querySelectorAll(selectors).forEach(node=>{
+    if(readOnly){
+     if(!node.disabled){node.dataset.hcQueueReadonlyForced='1';node.disabled=true;}
+    }else if(node.dataset.hcQueueReadonlyForced==='1'){
+     node.disabled=false;
+     delete node.dataset.hcQueueReadonlyForced;
+    }
+   });
+   document.querySelectorAll('#privateNotesList [data-note-edit],#privateNotesList [data-note-delete],#messages [data-hck-note-edit],#messages [data-hck-note-delete]').forEach(node=>{
+    if(readOnly){
+     if(!node.disabled){node.dataset.hcQueueReadonlyForced='1';node.disabled=true;}
+    }else if(node.dataset.hcQueueReadonlyForced==='1'){
+     node.disabled=false;
+     delete node.dataset.hcQueueReadonlyForced;
+    }
+   });
+   const composer=$('#composer');
+   if(composer)composer.classList.toggle('is-queue-read-only',readOnly);
+  }
+  function applyAgentQueueReadOnlyEvent(event){
+   const product=String(event&&event.product||'');
+   if(!['helpcenter','hck'].includes(product))return;
+   if(Number(event&&event.agent_id)!==Number(HCAG.currentUserId||0))return;
+   HCAG.readOnlyQueues=HCAG.readOnlyQueues||{};
+   HCAG.readOnlyQueues[product]=!!event.excluded;
+   syncAgentQueueReadOnly();
+  }
+
  window.HCAgentPushGetActiveTicket=function(){return Number(active||activeLive||0)||0;};
  let hckRealtimeConnection=null,hckRealtimeConnectPromise=null,hckRealtimeGeneration=0,hckRealtimeTicketId=0,hckRealtimeConnected=false,hckRealtimePending=0,hckMessagePollBusy=false,hckMessagePollQueued=false,hckMessagePollQueuedClientIds=new Set(),hckMessagePollTimer=null,hckAfterId=0;
  let hckAgentTypingTimer=null,hckAgentTypingLastSentAt=0,hckAgentTypingActiveTicket=0,hckCustomerTypingNode=null,hckCustomerTypingExpiry=null;
@@ -3297,6 +3354,7 @@ function setAssignmentControlsEnabled(enabled){
   hcRealtimeConnected=false;configureRealtimeFallback(false);
   const pending=window.HCRealtimeClient.connect({ajaxUrl:HCAG.ajax,nonce:HCAG.nonce,channelType:'support',recoveryScope:'helpcenter-agent-inbox'},function(ev,eventName){
    if(eventName==='agent.announcement'){window.dispatchEvent(new CustomEvent('hc-agent-announcement-event',{detail:ev||{}}));return;}
+   if(eventName==='agent.queue'){applyAgentQueueReadOnlyEvent(ev||{});return;}
    let typingEvent=String(eventName||'').indexOf('typing.')===0;if(typingEvent)return;
    let eventTicket=Number(ev.ticket_id)||0;
    if(active&&eventTicket===Number(active)){requestTicketRefresh();return;}
@@ -3535,7 +3593,7 @@ function refreshAgentTranscriptGrouping(){
   let convert=$('#convertLiveStatus');if(convert){convert.innerHTML='';convert.hidden=true;convert.classList.remove('is-visible');}
   $('#hcLiveSupportInfoCard').hidden=true;$('#handoffBanner').hidden=true;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';
  }
- async function openTicket(id,incremental=false){id=Number(id)||0;if(!id)return;if(activeHck&&incremental)return;if(!incremental){stopHelpCenterAgentTyping();stopHckAgentTyping();setHelpCenterCustomerTypingIndicator(false,active);setHckCustomerTypingIndicator(false,activeHck);}if(!incremental){if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;clearStagedAgentFiles();activeHck=0;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(layout.classList.contains('home-mode')){homeTab=tab==='closed'?'closed':'assigned';}$('#sideTitle').textContent=tab==='closed'?'Closed by Me':(tab==='created'?'Created by Me':'Assigned to Me');$('#sideSubtitle').textContent=tab==='closed'?'Conversations closed by you':(tab==='created'?'HCK follow-up tickets you created':'Your active conversations');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));layout.classList.remove('home-mode','inbox-open');layout.classList.add('ticket-mode');$('#homeOverview').style.display='none';}if(pollBusy&&incremental){ticketRefreshQueued=true;return;}if(!incremental){if(window.matchMedia('(min-width: 1121px)').matches){layout.classList.remove('details-collapsed');$('#toggleDetails')?.setAttribute('aria-expanded','true');}else{layout.classList.remove('details-open');$('#toggleDetails')?.setAttribute('aria-expanded','false');}}const seq=++requestSeq;if(!incremental){$('#hcLiveSupportInfoCard').hidden=true;activeLive=0;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;$('#workspace').classList.remove('hc-followup-created');$('#convertLiveToHck').hidden=true;$('#convertLiveToHck').disabled=false;$('#convertLiveToHck').innerHTML='<i class="fa-solid fa-ticket" aria-hidden="true"></i><span>Create follow-up ticket</span>';after=0;aiAfter=0;afterSequence=0;aiAfterSequence=0;olderBefore=0;olderAiBefore=0;hasOlderMessages=false;hasOlderAiMessages=false;loadingOlderMessages=false;active=id;syncSelectedTicketCard(id);activityTimelineRows=[];$('#hcAgentLoadOlder')?.remove();liveAfter=0;liveAiAfter=0;resetTicketDetailsForLoading(id);ticketServerReadyId=0;ticketReadyPublishedId=0;connectTicketRealtime(id).catch(error=>console.warn('[HelpCenter Ably] Ticket connection initialization failed; the send path will retry readiness.',error));known.clear();agentReadPending.clear();agentReadSent.clear();agentAiReadPending.clear();agentAiReadSent.clear();if(agentReadObserver)agentReadObserver.disconnect();let u=agentRouteUrl({ticket:id});if(tab==='closed')u.searchParams.set('tab','closed');history.replaceState({ticket:id,tab:tab},'',u);$('#messages').innerHTML=conversationLoadingMarkup('Loading conversation','Fetching the conversation, latest replies and customer context…');$('#replyText').disabled=true;$('#composer').classList.add('hc-composer-loading');}pollBusy=true;$('#blank').classList.add('hidden');$('#workspace').classList.remove('hidden');layout.classList.add('open','ticket-mode');try{let r=await post('hc_agent_ticket',{ticket_id:id,after_id:incremental?after:0,ai_after_id:incremental?aiAfter:0,after_sequence:incremental?afterSequence:0,ai_after_sequence:incremental?aiAfterSequence:0,search:searchMode?1:0,view_all:(tab==='all'||searchMode||!!(tickets.find(x=>Number(x.id)===Number(id))||{}).view_only)?1:0,initial_latest:!incremental?1:0});searchMode=false;if(seq!==requestSeq)return;if(!r.success){if(incremental)return;$('#replyText').disabled=true;$('#composer').classList.add('hidden');$('#composer').classList.remove('hc-composer-loading');$('#close').hidden=true;$('#messages').innerHTML='<div class="empty"><p>'+esc(r.data?.message||'Unable to open ticket')+'</p><button class="btn" type="button" id="retryTicketLoad">Retry loading</button></div>';$('#retryTicketLoad')?.addEventListener('click',()=>openTicket(id,false));return;}let d=r.data;if(!d||!d.ticket||Number(d.ticket.id)!==Number(id)){throw new Error('The ticket details response was incomplete. Refresh the inbox and open the ticket again.');}if(d.can_handle){ticketServerReadyId=Number(id);publishAgentReady(id);}d.messages=Array.isArray(d.messages)?d.messages:[];d.messages.sort(compareAgentMessages);if(!incremental){hasOlderMessages=!!d.has_older_messages;hasOlderAiMessages=!!d.has_older_ai_messages;olderBefore=Number(d.next_before_sequence)||0;olderAiBefore=Number(d.next_ai_before_sequence)||0;}$('#replyText').disabled=!d.can_handle;$('#composer').classList.toggle('hidden',!d.can_handle);$('#close').hidden=!d.can_handle;$('#composer').classList.remove('hc-composer-loading');if(d.sla)paintAgentSla(d.sla);if(!incremental)setComposerMode('reply');let inboxItem=tickets.find(x=>Number(x.id)===Number(id));let linkedLive=!!(inboxItem&&inboxItem.has_live);
+ async function openTicket(id,incremental=false){id=Number(id)||0;if(!id)return;if(activeHck&&incremental)return;if(!incremental){stopHelpCenterAgentTyping();stopHckAgentTyping();setHelpCenterCustomerTypingIndicator(false,active);setHckCustomerTypingIndicator(false,activeHck);}if(!incremental){if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;clearStagedAgentFiles();activeHck=0;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(layout.classList.contains('home-mode')){homeTab=tab==='closed'?'closed':'assigned';}$('#sideTitle').textContent=tab==='closed'?'Closed by Me':(tab==='created'?'Created by Me':'Assigned to Me');$('#sideSubtitle').textContent=tab==='closed'?'Conversations closed by you':(tab==='created'?'HCK follow-up tickets you created':'Your active conversations');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));layout.classList.remove('home-mode','inbox-open');layout.classList.add('ticket-mode');$('#homeOverview').style.display='none';}if(pollBusy&&incremental){ticketRefreshQueued=true;return;}if(!incremental){if(window.matchMedia('(min-width: 1121px)').matches){layout.classList.remove('details-collapsed');$('#toggleDetails')?.setAttribute('aria-expanded','true');}else{layout.classList.remove('details-open');$('#toggleDetails')?.setAttribute('aria-expanded','false');}}const seq=++requestSeq;if(!incremental){$('#hcLiveSupportInfoCard').hidden=true;activeLive=0;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;$('#workspace').classList.remove('hc-followup-created');$('#convertLiveToHck').hidden=true;$('#convertLiveToHck').disabled=false;$('#convertLiveToHck').innerHTML='<i class="fa-solid fa-ticket" aria-hidden="true"></i><span>Create follow-up ticket</span>';after=0;aiAfter=0;afterSequence=0;aiAfterSequence=0;olderBefore=0;olderAiBefore=0;hasOlderMessages=false;hasOlderAiMessages=false;loadingOlderMessages=false;active=id;syncSelectedTicketCard(id);activityTimelineRows=[];$('#hcAgentLoadOlder')?.remove();liveAfter=0;liveAiAfter=0;resetTicketDetailsForLoading(id);ticketServerReadyId=0;ticketReadyPublishedId=0;connectTicketRealtime(id).catch(error=>console.warn('[HelpCenter Ably] Ticket connection initialization failed; the send path will retry readiness.',error));known.clear();agentReadPending.clear();agentReadSent.clear();agentAiReadPending.clear();agentAiReadSent.clear();if(agentReadObserver)agentReadObserver.disconnect();let u=agentRouteUrl({ticket:id});if(tab==='closed')u.searchParams.set('tab','closed');history.replaceState({ticket:id,tab:tab},'',u);$('#messages').innerHTML=conversationLoadingMarkup('Loading conversation','Fetching the conversation, latest replies and customer context…');$('#replyText').disabled=true;$('#composer').classList.add('hc-composer-loading');}pollBusy=true;$('#blank').classList.add('hidden');$('#workspace').classList.remove('hidden');layout.classList.add('open','ticket-mode');try{let r=await post('hc_agent_ticket',{ticket_id:id,after_id:incremental?after:0,ai_after_id:incremental?aiAfter:0,after_sequence:incremental?afterSequence:0,ai_after_sequence:incremental?aiAfterSequence:0,search:searchMode?1:0,view_all:(tab==='all'||searchMode||!!(tickets.find(x=>Number(x.id)===Number(id))||{}).view_only)?1:0,initial_latest:!incremental?1:0});searchMode=false;if(seq!==requestSeq)return;if(!r.success){if(incremental)return;$('#replyText').disabled=true;$('#composer').classList.add('hidden');$('#composer').classList.remove('hc-composer-loading');$('#close').hidden=true;$('#messages').innerHTML='<div class="empty"><p>'+esc(r.data?.message||'Unable to open ticket')+'</p><button class="btn" type="button" id="retryTicketLoad">Retry loading</button></div>';$('#retryTicketLoad')?.addEventListener('click',()=>openTicket(id,false));return;}let d=r.data;if(!d||!d.ticket||Number(d.ticket.id)!==Number(id)){throw new Error('The ticket details response was incomplete. Refresh the inbox and open the ticket again.');}if(d.can_handle&&!isAgentQueueReadOnly('helpcenter')){ticketServerReadyId=Number(id);publishAgentReady(id);}d.messages=Array.isArray(d.messages)?d.messages:[];d.messages.sort(compareAgentMessages);if(!incremental){hasOlderMessages=!!d.has_older_messages;hasOlderAiMessages=!!d.has_older_ai_messages;olderBefore=Number(d.next_before_sequence)||0;olderAiBefore=Number(d.next_ai_before_sequence)||0;}const queueReadOnly=isAgentQueueReadOnly('helpcenter');$('#replyText').disabled=!d.can_handle||queueReadOnly;$('#composer').classList.toggle('hidden',!d.can_handle||queueReadOnly);$('#close').hidden=!d.can_handle||queueReadOnly;$('#composer').classList.remove('hc-composer-loading');if(d.sla)paintAgentSla(d.sla);if(!incremental)setComposerMode('reply');syncAgentQueueReadOnly();let inboxItem=tickets.find(x=>Number(x.id)===Number(id));let linkedLive=!!(inboxItem&&inboxItem.has_live);
  // The issue column is the authoritative copy of the customer's original handoff concern.
  // Always reconcile it into the visible transcript; do not rely on the message-table row existing.
  if(!incremental&&d&&d.ticket){
@@ -4115,6 +4173,7 @@ async function openHckPreviousTicket(ticketId,incremental=false){
   clearStagedAgentFiles();
   if(Number(activeHck)!==Number(ticketId)){hckAfterId=0;closeHckAgentRealtime();}
   activeHck=requestedTicketId;
+  syncAgentQueueReadOnly();
   $('#claim').hidden=true;$('#claim').disabled=true;$('#claim').dataset.canClaim='0';$('#claim').dataset.ticketId=String(requestedTicketId);
   // The shared composer may belong to the previous HelpCenter/HCK ticket.
   // Fail closed until this HCK ticket's server-side can_handle permission is known.
@@ -4168,12 +4227,13 @@ async function openHckPreviousTicket(ticketId,incremental=false){
    $('#ticketStatusSelect').innerHTML='<option value="open">Open</option><option value="in_progress">In progress</option><option value="awaiting_reply">Awaiting reply</option><option value="resolved">Resolved</option><option value="closed">Closed</option>';
    $('#ticketStatusSelect').value=t.status||'open';
   }
-  const canHandle=!!d.can_handle;
+  const queueReadOnly=isAgentQueueReadOnly('hck');
+  const canHandle=!!d.can_handle&&!queueReadOnly;
   $('#replyText').disabled=!canHandle;
   $('#send').disabled=!canHandle;
   ['prioritySelect','ticketStatusSelect','saveTicketMeta'].forEach(id=>{let el=$('#'+id);if(el)el.disabled=!canHandle;});
   ['subStatusSelect','ticketTagsInput','assignTicket','assignAgent','assignAgentSearch','editCustomer','editCustomerInline','composeEmail','openInternalNoteModal','newSideConversation'].forEach(id=>{let el=$('#'+id);if(el)el.disabled=true;});
-  const canTakeTicket=agentCanTakeHckTicket(d);
+  const canTakeTicket=agentCanTakeHckTicket(d)&&!queueReadOnly;
   $('#claim').dataset.ticketId=String(requestedTicketId);
   $('#claim').dataset.canClaim=canTakeTicket?'1':'0';
   $('#claim').hidden=!canTakeTicket;
@@ -4184,6 +4244,7 @@ async function openHckPreviousTicket(ticketId,incremental=false){
   $('#composer').classList.toggle('hidden',!canHandle);
   $('#attach').disabled=!canHandle;
   $('#generateSummary').disabled=!canHandle;
+  syncAgentQueueReadOnly();
   $('#convertLiveToHck').hidden=true;
   $('#sideConversationList').innerHTML='<div class="hc-private-empty">Side conversations are attached to the active HelpCenter conversation. Use Internal Note for this HCK ticket.</div>';
   $('#summarySide').innerHTML=t.ai_summary?'<article class="hc-ai-summary-card"><div class="hc-ai-summary-card-head"><i class="fa-solid fa-wand-magic-sparkles"></i> Final ticket summary</div><div class="hc-ai-summary-content">'+renderMarkdown(t.ai_summary)+'</div></article>':'No AI summary has been generated for this HCK ticket yet.';
@@ -4238,7 +4299,7 @@ function renderSideRows(){const box=$('#sideConversationList');const count=$('#s
 function renderTicketActivity(rows){const box=$('#ticketActivity');if(!box)return;let a=(rows||[]).slice(-60).reverse();if(!a.length){box.innerHTML='<div class="hc-private-empty">No activity has been recorded yet.</div>';return;}box.innerHTML=a.map(m=>{let label=m.sender_type==='visitor'?'Customer':m.sender_type==='ai'?'AI assistant':m.sender_type==='system'?'System':'Support agent';let content=String(m.content||'').replace(/\s+/g,' ').slice(0,220);return `<div class="hc-activity-item"><strong>${esc(label)} · ${esc(m.sender_name||'')}</strong><small>${esc(m.created_at||'')}</small><p>${esc(content)}</p></div>`}).join('');}
 function activeSupportTicketId(){return Number(active||activeLive||0)||0;}
 async function loadWorkspaceExtras(ticketId, messages, ticket){if(!ticketId)return;try{let r=await post('hc_agent_workspace_data',{ticket_id:ticketId});if(!r.success)throw new Error(r.data?.message||'Workspace details unavailable');if(activeSupportTicketId()!==Number(ticketId))return;crmCurrentTicket=ticket||crmCurrentTicket;crmPrivateNotes=r.data.notes||[];crmSideRows=r.data.side_conversations||[];renderPrivateNotes();renderSideRows();let meta=r.data.meta||{};if($('#subStatusSelect'))$('#subStatusSelect').value=meta.sub_status||'';if($('#ticketTagsInput'))$('#ticketTagsInput').value=(meta.tags||[]).join(', ');renderTicketActivity(messages||[]);}catch(e){console.warn('Could not load private CRM workspace details:',e);if($('#privateNotesList'))$('#privateNotesList').innerHTML='<div class="hc-private-empty">Private workspace details could not be loaded. Refresh the ticket to retry.</div>';}}
-function setComposerMode(mode){crmComposerMode=mode==='note'?'note':'reply';document.querySelectorAll('[data-compose-mode]').forEach(b=>b.classList.toggle('active',b.dataset.composeMode===crmComposerMode));$('#replyText').placeholder=crmComposerMode==='note'?'Write a private internal note for support agents…':'Write a professional reply to the customer…';$('#send').innerHTML=crmComposerMode==='note'?'<i class="fa-solid fa-lock"></i> Save private note':'<i class="fa-solid fa-paper-plane"></i> Send reply';$('#send').classList.toggle('hc-private-send',crmComposerMode==='note');if($('#attach'))$('#attach').disabled=crmComposerMode==='note';}
+function setComposerMode(mode){crmComposerMode=mode==='note'?'note':'reply';document.querySelectorAll('[data-compose-mode]').forEach(b=>b.classList.toggle('active',b.dataset.composeMode===crmComposerMode));$('#replyText').placeholder=crmComposerMode==='note'?'Write a private internal note for support agents…':'Write a professional reply to the customer…';$('#send').innerHTML=crmComposerMode==='note'?'<i class="fa-solid fa-lock"></i> Save private note':'<i class="fa-solid fa-paper-plane"></i> Send reply';$('#send').classList.toggle('hc-private-send',crmComposerMode==='note');if($('#attach'))$('#attach').disabled=crmComposerMode==='note'||isAgentQueueReadOnly(activeHck?'hck':'helpcenter');}
 document.querySelectorAll('#composer [data-compose-mode]').forEach(button=>button.addEventListener('click',event=>{event.preventDefault();if(!button.disabled)setComposerMode(button.dataset.composeMode);}));
 $('#messages')?.addEventListener('click',async e=>{let edit=e.target.closest('[data-hck-note-edit]'),del=e.target.closest('[data-hck-note-delete]');if(!edit&&!del)return;let id=Number((edit||del).dataset[edit?'hckNoteEdit':'hckNoteDelete']),row=activeHckPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(edit){let value=window.prompt('Edit this private HCK note:',row.message||'');if(value===null)return;try{let r=await postHck('hck_edit_internal_note',{ticket_id:activeHck,message_id:id,message:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');await openHckPreviousTicket(activeHck,false);}catch(err){/* post()/postHck() already reports request failures through Agent Desk toasts. */}}else if(window.confirm('Delete this private HCK note? Its text will be removed and an audit marker will remain.')){try{let r=await postHck('hck_delete_internal_note',{ticket_id:activeHck,message_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');await openHckPreviousTicket(activeHck,false);}catch(err){/* post()/postHck() already reports request failures through Agent Desk toasts. */}}});
 $('#privateNotesList')?.addEventListener('click',async e=>{let edit=e.target.closest('[data-note-edit]'),del=e.target.closest('[data-note-delete]'),hckEdit=e.target.closest('[data-hck-note-edit]'),hckDel=e.target.closest('[data-hck-note-delete]');if(edit||del){let id=Number((edit||del).dataset[edit?'noteEdit':'noteDelete']),row=crmPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(edit){let value=window.prompt('Edit this private note:',row.note||'');if(value===null)return;try{let r=await post('hc_agent_workspace_note_edit',{ticket_id:activeSupportTicketId(),note_id:id,note:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');if(!ticketRealtimeConnected)requestTicketRefresh(true);await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(err){/* post()/postHck() already reports request failures through Agent Desk toasts. */}}else if(window.confirm('Delete this private note? Its text will be removed and an audit entry will remain.')){try{let r=await post('hc_agent_workspace_note_delete',{ticket_id:activeSupportTicketId(),note_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');if(!ticketRealtimeConnected)requestTicketRefresh(true);await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(err){/* post()/postHck() already reports request failures through Agent Desk toasts. */}}return;}if(hckEdit||hckDel){let id=Number((hckEdit||hckDel).dataset[hckEdit?'hckNoteEdit':'hckNoteDelete']),row=activeHckPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(hckEdit){let value=window.prompt('Edit this private HCK note:',row.message||'');if(value===null)return;try{let r=await postHck('hck_edit_internal_note',{ticket_id:activeHck,message_id:id,message:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');await openHckPreviousTicket(activeHck,false);}catch(err){/* post()/postHck() already reports request failures through Agent Desk toasts. */}}else if(window.confirm('Delete this private HCK note? Its text will be removed and an audit marker will remain.')){try{let r=await postHck('hck_delete_internal_note',{ticket_id:activeHck,message_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');await openHckPreviousTicket(activeHck,false);}catch(err){/* post()/postHck() already reports request failures through Agent Desk toasts. */}}}});
@@ -5483,7 +5544,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                         $ticket_overviews[$agent_id]['helpcenter']['total']+=$count;
                         if(in_array($status,array('active','waiting_agent'),true))$ticket_overviews[$agent_id]['helpcenter']['active']+=$count;
                         elseif(in_array($status,array('waiting_customer','pending_email'),true))$ticket_overviews[$agent_id]['helpcenter']['waiting']+=$count;
-                        elseif(in_array($status,array('resolved','closed','archived'),true))$ticket_overviews[$agent_id]['helpcenter']['resolved']+=$count;
+                        elseif(in_array($status,array('resolved','closed','archived','converted'),true))$ticket_overviews[$agent_id]['helpcenter']['resolved']+=$count;
                     }
                 } else {
                     error_log('[HelpCenter Agent Directory] HelpCenter record totals are unavailable because the aggregate query failed.');
@@ -5742,6 +5803,27 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('agents'=>$out));
     }
     private static function agent_guard() { self::guard(); if(!self::agent())wp_send_json_error(array('message'=>'Only agent accounts may use this endpoint.'),403); }
+    /**
+     * Queue-excluded agents retain read/download access but cannot mutate
+     * records or accept new work in the affected product.
+     */
+    private static function assert_queue_write_access($product) {
+        if (self::workspace_note_supervisor()) return;
+        $uid = get_current_user_id();
+        $product = sanitize_key($product);
+        if (!in_array($product, array('helpcenter','hck'), true)) {
+            wp_send_json_error(array('message'=>'Invalid support product.'),400);
+        }
+        if (!class_exists('HC_Agent_Team_Management')
+            || !method_exists('HC_Agent_Team_Management','is_queue_excluded')
+            || HC_Agent_Team_Management::is_queue_excluded($uid, $product)) {
+            $label = $product === 'hck' ? 'HCK Ticket' : 'HelpCenter';
+            wp_send_json_error(array(
+                'message'=>'Your '.$label.' queue access is read-only because your manager removed you from new work. You can still view and download existing records, but cannot reply, send messages, add notes, claim, edit, upload or receive assignments. Ask your manager to restore queue access.',
+                'code'=>'agent_queue_read_only',
+            ),403);
+        }
+    }
     public static function list_live_conversations() {
         self::agent_guard(); global $wpdb; $uid=get_current_user_id();
         $t=$wpdb->prefix.'hc_ai_escalations'; $m=$wpdb->prefix.'hc_ai_escalation_messages';
@@ -5893,6 +5975,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function convert_live_conversation() {
         self::agent_guard();
+        self::assert_queue_write_access('helpcenter');
         if(!class_exists('HCK_HelpCenter_Integration')) wp_send_json_error(array('message'=>'The HCK Ticket System integration is not available.'),503);
         $id=absint($_POST['conversation_id']??0); if(!$id)wp_send_json_error(array('message'=>'Invalid live conversation.'),400);
         $result=HCK_HelpCenter_Integration::agent_convert($id,get_current_user_id());
@@ -6249,6 +6332,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     private static function access_ticket_for_note($id) { if (!self::workspace_note_supervisor()) return self::access_ticket($id,true); global $wpdb; list($t)=self::tables(); $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",absint($id))); if(!$ticket) wp_send_json_error(array('message'=>'Ticket not found.'),404); return $ticket; }
     public static function send_followup_email() {
         self::agent_guard();
+        self::assert_queue_write_access('helpcenter');
         global $wpdb;
         $id=absint($_POST['ticket_id']??0);
         $subject=sanitize_text_field(wp_unslash($_POST['subject']??''));
@@ -6452,7 +6536,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('ticket'=>array('id'=>(int)$ticket->id,'visitor_name'=>self::visitor_label($ticket->visitor_name,$ticket->visitor_email),'visitor_email'=>$ticket->visitor_email,'customer_phone'=>$customer_phone,'title'=>(string)$ticket->ai_title,'issue'=>$ticket->issue,'priority'=>$ticket->priority,'status'=>$ticket->status,'assigned_agent_id'=>(int)$ticket->assigned_agent_id,'assigned_agent_name'=>(string)$ticket->assigned_agent_name,'created_at'=>(string)$ticket->created_at,'ai_summary'=>$ticket->ai_summary,'closed_by'=>$closed_by,'closed_by_agent_id'=>(int)($ticket->closed_by_agent_id??0)),'messages'=>$msgs,'last_id'=>$last_message_cursor,'last_ai_id'=>$ai_last,'last_sequence'=>$last_message_sequence,'last_ai_sequence'=>$ai_last_sequence,'has_older_messages'=>$has_older_messages,'has_older_ai_messages'=>$has_older_ai_messages,'next_before_id'=>$next_before_id,'next_ai_before_id'=>$next_ai_before_id,'agents'=>$agents,'can_handle'=>$can_handle,'can_assign'=>$can_assign,'sla'=>$sla,'customer_history'=>self::customer_history((int)$ticket->user_id,(string)$ticket->visitor_email,0)));
     }
     public static function claim() {
-        self::agent_guard(); global $wpdb; list($t,$m)=self::tables();
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb; list($t,$m)=self::tables();
         $id=absint($_POST['ticket_id']??0); $uid=get_current_user_id();
         $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",$id));
         if($ticket && in_array((string)$ticket->status,array('queued','active','waiting_agent','waiting_customer','pending_email'),true) && (int)$ticket->assigned_agent_id===0) {
@@ -6616,7 +6701,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function reply() {
         $send_started_at = microtime(true);
-        self::agent_guard(); global $wpdb; list($t,$m)=self::tables();
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb; list($t,$m)=self::tables();
         $id=absint($_POST['ticket_id']??0); $text=trim(sanitize_textarea_field(wp_unslash($_POST['message']??'')));
         $client_id=sanitize_text_field(wp_unslash($_POST['client_message_id']??''));
         if(!$text||mb_strlen($text)>5000) wp_send_json_error(array('message'=>'Enter a reply up to 5,000 characters.'));
@@ -6720,7 +6806,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function close() {
-        self::agent_guard(); global $wpdb; list($t,$m)=self::tables();
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb; list($t,$m)=self::tables();
         $id=absint($_POST['ticket_id']??0); $ticket=self::access_ticket($id);
         if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This ticket is already closed or has been converted to an HCK ticket.'),409);
         $uid=get_current_user_id(); $u=wp_get_current_user(); $now=current_time('mysql');
@@ -6933,6 +7020,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function transfer() {
         self::agent_guard();
+        self::assert_queue_write_access('helpcenter');
         global $wpdb;
         list($t,$m)=self::tables();
         $id=absint($_POST['ticket_id']??0);
@@ -6955,10 +7043,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if(!empty($presence_row->cooldown_until) && $presence_row->cooldown_until>current_time('mysql')) wp_send_json_error(array('message'=>'That agent is still in the post-resolution cooldown period.'),409);
         }
 
-        $target_requires_capacity=$target_id && $target_id!==(int)$ticket->assigned_agent_id
+        $target_requires_admission=$target_id && $target_id!==(int)$ticket->assigned_agent_id;
+        $target_requires_capacity=$target_requires_admission
             && in_array((string)$ticket->status,array('queued','active','waiting_agent'),true);
         $has_capacity_lock=false;
-        if($target_requires_capacity) {
+        if($target_requires_admission) {
             if(!function_exists('hck_acquire_agent_capacity_lock') || !function_exists('hck_release_agent_capacity_lock')) {
                 wp_send_json_error(array('message'=>'The shared agent workload lock is unavailable. No reassignment was made.'),503);
             }
@@ -6966,6 +7055,23 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 wp_send_json_error(array('message'=>'The selected agent workload is being updated. Please retry shortly.'),409);
             }
             $has_capacity_lock=true;
+            if(class_exists('HC_Agent_Team_Management')
+                && HC_Agent_Team_Management::is_queue_excluded($target_id,'helpcenter')) {
+                hck_release_agent_capacity_lock($target_id);
+                wp_send_json_error(array('message'=>'The selected agent has been removed from the HelpCenter queue and cannot receive new work.'),409);
+            }
+            if($target_requires_capacity) {
+                $load=(int)hck_get_agent_helpcenter_workload_count($target_id);
+                $capacity=(int)hck_get_agent_helpcenter_capacity($target_id);
+                if($load>=PHP_INT_MAX||$capacity<1||$capacity>500) {
+                    hck_release_agent_capacity_lock($target_id);
+                    wp_send_json_error(array('message'=>'The selected agent HelpCenter workload or capacity could not be verified.'),503);
+                }
+                if($load>=$capacity) {
+                    hck_release_agent_capacity_lock($target_id);
+                    wp_send_json_error(array('message'=>'The selected agent has reached their HelpCenter conversation capacity (' . $capacity . ').'),409);
+                }
+            }
         }
         if(!class_exists('HC_Realtime') || !method_exists('HC_Realtime','enqueue_ticket_event')
             || !method_exists('HC_Realtime','schedule_outbox_flush') || !HC_Realtime::outbox_storage_ready()) {
@@ -7129,7 +7235,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function update_ticket_title() {
-        self::agent_guard(); global $wpdb; list($t)=self::tables();
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb; list($t)=self::tables();
         $id=absint($_POST['ticket_id']??0);
         $title=sanitize_text_field(wp_unslash($_POST['title']??''));
         $title=trim(preg_replace('/\s+/u',' ',$title));
@@ -7200,6 +7307,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function generate_summary() {
         self::guard();
+        self::assert_queue_write_access('helpcenter');
         global $wpdb;
         list($t,$m)=self::tables();
         $id=absint($_POST['ticket_id']??0);
@@ -7329,6 +7437,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     /** Atomically claim an unassigned prior HCK ticket for the current agent. */
     public static function hck_previous_ticket_claim() {
         self::agent_guard();
+        self::assert_queue_write_access('hck');
         global $wpdb;
 
         if (!function_exists('hck_get_ticket') || !function_exists('hck_commit_agent_assignment')) {
@@ -7529,7 +7638,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function workspace_note() {
-        self::agent_guard(); global $wpdb;
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb;
         list($ticket_table, $message_table) = self::tables();
         $ticket_id=absint($_POST['ticket_id']??0);
         $ticket=self::access_ticket_for_note($ticket_id);
@@ -7625,7 +7735,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function workspace_note_edit() {
-        self::agent_guard(); global $wpdb;
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb;
         $ticket_id=absint($_POST['ticket_id']??0);
         self::access_ticket_for_note($ticket_id);
         $note_id=absint($_POST['note_id']??0);
@@ -7698,7 +7809,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function workspace_note_delete() {
-        self::agent_guard(); global $wpdb;
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb;
         $ticket_id=absint($_POST['ticket_id']??0);
         self::access_ticket_for_note($ticket_id);
         $note_id=absint($_POST['note_id']??0);
@@ -7768,7 +7880,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function workspace_side_create() {
-        self::agent_guard(); global $wpdb;
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb;
         $ticket_id=absint($_POST['ticket_id']??0);
         $ticket=self::access_ticket($ticket_id);
         if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'Claim the ticket before starting a side conversation.'),409);
@@ -7834,7 +7947,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function workspace_side_reply() {
-        self::agent_guard(); global $wpdb;
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb;
         $side_id=absint($_POST['side_id']??0);
         if(!$side_id) wp_send_json_error(array('message'=>'Invalid side conversation.'),400);
         $message=trim(sanitize_textarea_field(wp_unslash($_POST['message']??'')));
@@ -7884,7 +7998,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function workspace_update() {
-        self::agent_guard(); global $wpdb;
+        self::agent_guard();
+        self::assert_queue_write_access('helpcenter'); global $wpdb;
         $ticket_id=absint($_POST['ticket_id']??0);
         $ticket=self::access_ticket($ticket_id);
         if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation has been converted. Edit its linked HCK ticket instead.':'Claim the ticket before editing its details.'),409);

@@ -7,6 +7,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 const ajax = read('helpcenter-hck-platform/hck-ticket/hck-ajax.php');
 const integration = read('helpcenter-hck-platform/hck-ticket/hck-integration.php');
+const phase2 = read('helpcenter-hck-platform/hck-ticket/hck-phase2.php');
 
 function body(source, name) {
   const start = source.indexOf('function ' + name + '(');
@@ -57,5 +58,43 @@ assert.match(bulk, /capacity_skipped/, 'bulk reports HCK capacity rejections sep
 assert.match(bulk, /failed/, 'bulk reports concurrent/database failures separately');
 assert.match(integration, /status IN \('open','in_progress'\)/,
   'HCK workload remains independent and only open/in-progress tickets consume HCK capacity');
+
+
+assert.match(ajax, /function hck_agent_queue_is_excluded\([\s\S]*?function hck_require_agent_queue_write_access\(/,
+  'HCK exposes a shared product-specific queue-read-only policy');
+assert.match(body(ajax, 'hck_ajax_send_reply'), /hck_require_agent_queue_write_access\('hck'\)/,
+  'excluded HCK agents cannot send public replies or private notes');
+assert.match(body(ajax, 'hck_ajax_mutate_internal_note'), /hck_require_agent_queue_write_access\('hck'\)/,
+  'excluded HCK agents cannot edit or delete private notes');
+assert.match(body(ajax, 'hck_ajax_admin_change_status'), /hck_require_agent_queue_write_access\('hck'\)/,
+  'excluded HCK agents cannot change ticket status');
+assert.match(body(ajax, 'hck_ajax_admin_change_priority'), /hck_require_agent_queue_write_access\('hck'\)/,
+  'excluded HCK agents cannot change priority');
+assert.match(body(ajax, 'hck_ajax_add_customer_note'), /hck_require_agent_queue_write_access\('hck'\)/,
+  'excluded HCK agents cannot add customer notes');
+assert.match(body(ajax, 'hck_ajax_upload_temp'), /hck_require_agent_queue_write_access\('hck'\)/,
+  'excluded HCK agents cannot upload new ticket attachments');
+assert.match(body(ajax, 'hck_ajax_create_ticket_on_behalf'), /hck_agent_queue_is_excluded\(\$agent_id, 'hck'\)/,
+  'staff-created tickets cannot assign new work to an HCK-excluded agent');
+assert.match(writer, /hck_agent_queue_is_excluded\(\$agent_id, 'hck'\)/,
+  'the common HCK assignment transaction rejects excluded targets for single, bulk and automatic assignment');
+assert.match(body(ajax, 'hck_ajax_poll_new_messages'), /hck_user_can_view_staff_ticket/,
+  'excluded agents retain ticket-permission-checked HCK transcript reading');
+assert.doesNotMatch(body(ajax, 'hck_ajax_poll_new_messages'), /hck_require_agent_queue_write_access/,
+  'queue removal does not revoke existing HCK ticket reading');
+assert.match(body(ajax, 'hck_ajax_admin_change_status'), /\$reopen_agent_id = \$hck_reopening \? \$initial_agent_id : 0/ ,
+  'all HCK terminal reopen transitions lock and revalidate the previous owner');
+assert.match(body(ajax, 'hck_ajax_admin_change_status'), /hck_agent_queue_is_excluded\(\$reopen_agent_id, 'hck'\)/,
+  'a status transition cannot reopen work onto an HCK-excluded agent');
+const reopenNotify=body(phase2,'hck_phase2_notify_reopen_request');
+assert.match(reopenNotify, /hck_agent_queue_is_excluded\(\$agent_id, 'hck'\)[\s\S]*?\$agent_id = 0/,
+  'customer reopen notifications for excluded HCK owners route to the admin');
+const reopenReview=body(phase2,'hck_ajax_phase2_review_reopen');
+assert.match(reopenReview, /hck_require_agent_queue_write_access\('hck'\)/,
+  'excluded HCK agents cannot approve or reject reopen requests');
+assert.ok(reopenReview.indexOf('hck_acquire_agent_capacity_lock($reopen_agent_id, 3)') < reopenReview.indexOf("hck_agent_queue_is_excluded($reopen_agent_id, 'hck')"),
+  'reopen approval revalidates excluded ownership while the shared agent lock is held');
+assert.match(reopenReview, /hck_agent_queue_is_excluded\(\$reopen_agent_id, 'hck'\)/,
+  'supervisors cannot approve a customer reopen onto an excluded former owner');
 
 console.log('PASS: HCK single and bulk reassignment are capacity-serialized, stale-safe and audit-atomic');

@@ -12,6 +12,7 @@ const liveDirectory = read('helpcenter-hck-platform/helpcenter/assets/js/hc-cont
 const controlPanelShell = shell;
 const hckAjax = read('helpcenter-hck-platform/hck-ticket/hck-ajax.php');
 const liveSupport = read('helpcenter-hck-platform/helpcenter/class-hc-live-support.php');
+const agentChatCss = read('helpcenter-hck-platform/helpcenter/assets/css/hc-agent-chat-standard.css');
 
 assert.match(shell, /ctype_digit\(\$cp_subsection\)/,
   'individual agents must have a direct numeric profile URL');
@@ -196,5 +197,47 @@ assert.match(roleChanged, /restore_original_roles\([\s\S]*?no active replacement
   'external manager demotion must restore the original role when no valid replacement exists');
 assert.match(roleChanged, /if \(\$leaving_support\)[\s\S]*?queues_deleted/,
   'agents and managers leaving support must have their product queue controls removed');
+
+
+assert.match(controlPanel, /Queue Participation &amp; Read-only Access/,
+  'the individual Agent Profile explains product-specific read-only access after queue removal');
+assert.match(controlPanel, /Workload could not be verified\. Queue removal is blocked/,
+  'the manager cannot remove an agent when the workload aggregate is unavailable');
+assert.match(controlPanel, /No unresolved assigned work\. This agent is eligible for queue removal/,
+  'the manager profile shows when the product workload is empty');
+assert.match(controlPanel, /disabled\(!\$excluded && !\$can_remove\)/,
+  'queue removal is disabled while unresolved work exists or workload cannot be verified');
+assert.match(controlPanel, /'resolved' => max\(0, \(int\) \(\$hc\['resolved'\] \?\? 0\)\)/,
+  'the read-only gate receives HelpCenter resolved counts separately');
+assert.match(controlPanel, /'resolved' => max\(0, \(int\) \(\$hck\['resolved'\] \?\? 0\)\)/,
+  'the read-only gate receives HCK resolved counts separately');
+assert.match(portal, /private static function assert_queue_write_access\(\$product\)/,
+  'the Agent Portal has one server-side product-specific write guard');
+assert.match(portal, /public static function reply\(\)[\s\S]*?assert_queue_write_access\('helpcenter'\)/,
+  'excluded HelpCenter agents cannot reply');
+assert.match(portal, /public static function claim\(\)[\s\S]*?assert_queue_write_access\('helpcenter'\)/,
+  'excluded HelpCenter agents cannot claim new HelpCenter work');
+assert.match(portal, /public static function workspace_note\(\)[\s\S]*?assert_queue_write_access\('helpcenter'\)/,
+  'excluded HelpCenter agents cannot create internal notes');
+assert.match(portal, /public static function hck_previous_ticket_claim\(\)[\s\S]*?assert_queue_write_access\('hck'\)/,
+  'excluded agents cannot claim previous HCK tickets through the Agent Desk');
+assert.match(portal, /readOnlyQueues:[\s\S]*?function syncAgentQueueReadOnly\([\s\S]*?eventName==='agent\.queue'/,
+  'the Agent Desk displays the product-specific read-only banner and reacts to live queue changes');
+assert.match(portal, /const canTakeTicket=agentCanTakeHckTicket\(d\)&&!queueReadOnly/,
+  'the Agent Desk hides the HCK claim action while HCK queue access is read-only');
+assert.match(agentChatCss, /\.hc-agent-readonly-banner[\s\S]*?\.is-queue-read-only/,
+  'the Agent Desk provides a readable responsive read-only state banner');
+assert.match(liveSupport, /public static function insert_message\([\s\S]*?HC_Agent_Team_Management::is_queue_excluded\(absint\(\$sender_user_id\), 'helpcenter'\)/,
+  'the shared HelpCenter message writer rejects excluded agents as a final guard');
+assert.match(liveSupport, /public static function stage_attachment\(\)[\s\S]*?Your HelpCenter queue access is read-only/,
+  'excluded agents cannot stage new HelpCenter attachments');
+assert.match(liveSupport, /public static function send_staged_message\(\)[\s\S]*?Your HelpCenter queue access is read-only/,
+  'excluded agents cannot send staged HelpCenter messages or attachments');
+assert.match(liveSupport, /public static function upload_attachment\(\)[\s\S]*?Your HelpCenter queue access is read-only/,
+  'excluded agents cannot use the direct HelpCenter upload endpoint');
+assert.match(liveSupport, /public static function claim_queued_ticket\([\s\S]*?hc_queue_claim_excluded/,
+  'the shared HelpCenter claim writer rejects excluded agents while holding the workload lock');
+assert.match(liveSupport, /HC_Agent_Team_Management::is_queue_excluded\(\$target_id,'helpcenter'\)/,
+  'HelpCenter transfer and restore paths cannot reassign work to excluded target agents');
 
 console.log('PASS: Control Panel Agent Directory direct routes, manager scoping, separate workloads, standard POST actions and legacy manager deletion safeguards');

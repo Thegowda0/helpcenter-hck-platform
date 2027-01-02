@@ -437,6 +437,11 @@ class HC_Live_Support {
             return new WP_Error('hc_queue_claim_busy', 'Your HelpCenter workload is being updated. Please retry shortly.');
         }
         $has_capacity_lock = true;
+        if (class_exists('HC_Agent_Team_Management')
+            && HC_Agent_Team_Management::is_queue_excluded($agent_id, 'helpcenter')) {
+            hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_excluded', 'You have been removed from the HelpCenter queue. Existing records remain readable, but you cannot claim new work.');
+        }
 
         $current_load = self::agent_active_count($agent_id);
         $current_capacity = self::agent_capacity($agent_id);
@@ -1130,6 +1135,18 @@ class HC_Live_Support {
         $content = trim((string) $content);
         $extra_fields=is_array($extra_fields)?$extra_fields:array();
         if ($content === '' && empty($extra_fields['attachment_name'])) return 0;
+        if (in_array($sender_type, array('agent','internal_note'), true) && absint($sender_user_id)) {
+            $sender_user = get_userdata(absint($sender_user_id));
+            $sender_is_supervisor = $sender_user && (
+                user_can($sender_user, 'manage_options')
+                || user_can($sender_user, 'hc_manage_support_team')
+                || in_array('hc_support_manager', (array) $sender_user->roles, true)
+            );
+            if (!$sender_is_supervisor && (!class_exists('HC_Agent_Team_Management')
+                || HC_Agent_Team_Management::is_queue_excluded(absint($sender_user_id), 'helpcenter'))) {
+                return 0;
+            }
+        }
 
         $expected_agent_id = $expected_assigned_agent_id !== null ? absint($expected_assigned_agent_id) : null;
         if ($expected_assigned_agent_id !== null && !$expected_agent_id) return 0;
@@ -2609,7 +2626,7 @@ class HC_Live_Support {
         if($target_id&&!self::agent_is_online($target_id))wp_send_json_error(array('message'=>'That agent is currently offline. Choose an online agent so the visitor is not left waiting.'),409);
         if($target_id&&self::agent_in_cooldown($target_id))wp_send_json_error(array('message'=>'That agent is still in the post-resolution cooldown period.'),409);
         $capacity_lock_held=false;
-        if($target_id){$admission=self::acquire_helpcenter_admission_lock($target_id);if(is_wp_error($admission)){$meta=$admission->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):503;wp_send_json_error(array('message'=>$admission->get_error_message()),$http);}$capacity_lock_held=true;if(!self::agent_is_online($target_id)||self::agent_in_cooldown($target_id)){hck_release_agent_capacity_lock($target_id);wp_send_json_error(array('message'=>'The selected agent is no longer eligible to receive this conversation.'),409);}}
+        if($target_id){$admission=self::acquire_helpcenter_admission_lock($target_id);if(is_wp_error($admission)){$meta=$admission->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):503;wp_send_json_error(array('message'=>$admission->get_error_message()),$http);}$capacity_lock_held=true;if((class_exists('HC_Agent_Team_Management')&&HC_Agent_Team_Management::is_queue_excluded($target_id,'helpcenter'))||!self::agent_is_online($target_id)||self::agent_in_cooldown($target_id)){hck_release_agent_capacity_lock($target_id);wp_send_json_error(array('message'=>'The selected agent is no longer eligible to receive this conversation. They may have been removed from the HelpCenter queue.'),409);}}
         $now=current_time('mysql');$new_name=$target?(string)($target->display_name?:$target->user_login):'Unassigned';$new_status=(string)$ticket->status==='pending_email'?'pending_email':($target?'active':'queued');
         $result=self::persist_ticket_lifecycle_transition($id,(string)$ticket->status,array('queued','active','waiting_agent','waiting_customer','pending_email'),array(
             'assigned_agent_id'=>$target?(int)$target->ID:0,'assigned_agent_name'=>$new_name,'status'=>$new_status,
@@ -3007,7 +3024,7 @@ class HC_Live_Support {
         if($target_id&&!self::agent_is_online($target_id))wp_send_json_error(array('message'=>'The selected agent is currently offline.'),409);
         if($target_id&&self::agent_in_cooldown($target_id))wp_send_json_error(array('message'=>'The selected agent is still in the post-resolution cooldown period.'),409);
         $capacity_lock_held=false;
-        if($target_id){$admission=self::acquire_helpcenter_admission_lock($target_id);if(is_wp_error($admission)){$meta=$admission->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):503;wp_send_json_error(array('message'=>$admission->get_error_message()),$http);}$capacity_lock_held=true;if(!self::agent_is_online($target_id)||self::agent_in_cooldown($target_id)){hck_release_agent_capacity_lock($target_id);wp_send_json_error(array('message'=>'The selected agent is no longer eligible to receive a restored conversation.'),409);}}
+        if($target_id){$admission=self::acquire_helpcenter_admission_lock($target_id);if(is_wp_error($admission)){$meta=$admission->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):503;wp_send_json_error(array('message'=>$admission->get_error_message()),$http);}$capacity_lock_held=true;if((class_exists('HC_Agent_Team_Management')&&HC_Agent_Team_Management::is_queue_excluded($target_id,'helpcenter'))||!self::agent_is_online($target_id)||self::agent_in_cooldown($target_id)){hck_release_agent_capacity_lock($target_id);wp_send_json_error(array('message'=>'The selected agent is no longer eligible to receive a restored conversation. They may have been removed from the HelpCenter queue.'),409);}}
         $now=current_time('mysql');$name=$target?(string)($target->display_name?:$target->user_login):'';
         $result=self::persist_ticket_lifecycle_transition($id,'archived',array('archived'),array(
             'status'=>$target?'active':'queued','assigned_agent_id'=>$target?(int)$target->ID:0,'assigned_agent_name'=>$name,
@@ -3860,6 +3877,10 @@ class HC_Live_Support {
 
     public static function stage_attachment() {
         list($ticket,$sender,$owner,$session) = self::staged_upload_context();
+        if ($sender === 'agent' && class_exists('HC_Agent_Team_Management')
+            && HC_Agent_Team_Management::is_queue_excluded(get_current_user_id(), 'helpcenter')) {
+            wp_send_json_error(array('message'=>'Your HelpCenter queue access is read-only. Existing records remain available for viewing and download.'),403);
+        }
         // Converted conversations belong to HCK. Do not allow a new
         // HelpCenter staged upload to be created after the handoff.
         if ((string)$ticket->status === 'converted') {
@@ -4071,6 +4092,10 @@ class HC_Live_Support {
     public static function send_staged_message() {
         $send_started_at = microtime(true);
         list($ticket,$sender,$owner,$session) = self::staged_upload_context(false);
+        if ($sender === 'agent' && class_exists('HC_Agent_Team_Management')
+            && HC_Agent_Team_Management::is_queue_excluded(get_current_user_id(), 'helpcenter')) {
+            wp_send_json_error(array('message'=>'Your HelpCenter queue access is read-only. Existing records remain available for viewing and download.'),403);
+        }
         global $wpdb;
         $text=trim(sanitize_textarea_field(wp_unslash($_POST['message']??'')));
         if(mb_strlen($text)>5000)wp_send_json_error(array('message'=>'Message text must be 5,000 characters or fewer.'),400);
@@ -4494,6 +4519,10 @@ $staged=array();$has_prior_finalized_attachment=false;
             && HC_Agent_Portal::user_has_helpcenter_access((int)$legacy_user->ID,false);
         if ($is_agent && HC_Agent_Portal::agent_is_forced_logged_out((int)$legacy_user->ID)) {
             wp_send_json_error(array('message'=>'Your support access was ended by a supervisor. Sign in again to restore access.'),403);
+        }
+        if ($is_agent && class_exists('HC_Agent_Team_Management')
+            && HC_Agent_Team_Management::is_queue_excluded((int) $legacy_user->ID, 'helpcenter')) {
+            wp_send_json_error(array('message'=>'Your HelpCenter queue access is read-only. Existing records remain available for viewing and download.'),403);
         }
         // Preserve the legacy wp-admin upload flow only when its own admin nonce is
         // actually supplied. A logged-in administrator using the public widget must

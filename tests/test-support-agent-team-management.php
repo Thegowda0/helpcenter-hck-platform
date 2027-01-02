@@ -10,6 +10,8 @@ $hcLive=(string)file_get_contents($root.'helpcenter/class-hc-live-support.php');
 $hck=(string)file_get_contents($root.'hck-ticket/hck-integration.php');
 $admin=(string)file_get_contents($root.'helpcenter/admin/operations/agents-manager.php');
 $loader=(string)file_get_contents($root.'helpcenter/helpcenter.php');
+$hckAjax=(string)file_get_contents($root.'hck-ticket/hck-ajax.php');
+$hckPhase2=(string)file_get_contents($root.'hck-ticket/hck-phase2.php');
 
 function hc_team_check($condition,$label) {
     if (!$condition) { fwrite(STDERR,"FAIL: {$label}\n"); exit(1); }
@@ -213,4 +215,50 @@ hc_team_check(
     && strpos($manager_delete,'self::cleanup_deleted_user(')!==false,
     'manager operational and team cleanup runs after commit without nesting transactions'
 );
+
+$queue_workload=hc_team_method($team,'private static function unresolved_assigned_work_count(','private static function set_queue_state(');
+$queue_writer=hc_team_method($team,'private static function set_queue_state(','public static function update_queue_participation(');
+$queue_expiry=hc_team_method($team,'public static function expire_queue_exclusion(','private static function audit(');
+$queue_reader=hc_team_method($team,'public static function is_queue_excluded(','public static function queue_state(');
+hc_team_check(
+    strpos($queue_workload,'hc_ai_escalations')!==false
+    && strpos($queue_workload,'hck_tickets')!==false
+    && strpos($queue_workload,"status NOT IN ('closed','resolved','archived','converted')")!==false
+    && strpos($queue_workload,'queue_workload_unverified')!==false,
+    'queue removal counts unresolved HelpCenter and HCK work independently and fails closed when the aggregate cannot be verified'
+);
+$queue_lock_at=strpos($queue_writer,'hck_acquire_agent_capacity_lock($user_id, 3)');
+$queue_check_at=strpos($queue_writer,'unresolved_assigned_work_count($user_id, $product)');
+$queue_start_at=strpos($queue_writer, '$wpdb->query(\'START TRANSACTION\')');
+$queue_commit_at=strpos($queue_writer, '$wpdb->query(\'COMMIT\')');
+$queue_release_at=strpos($queue_writer,'hck_release_agent_capacity_lock($user_id)', $queue_commit_at===false?0:$queue_commit_at);
+hc_team_check(
+    $queue_lock_at!==false && $queue_check_at>$queue_lock_at && $queue_start_at>$queue_check_at
+    && strpos($queue_writer,'queue_work_not_complete')!==false,
+    'queue exclusion acquires the shared per-agent assignment lock before checking unresolved work'
+);
+hc_team_check(
+    $queue_commit_at!==false && $queue_release_at>$queue_commit_at
+    && strpos($queue_writer,'finally')!==false,
+    'queue exclusion holds the shared assignment lock through the queue/audit commit and releases it on every exit path'
+);
+hc_team_check(
+    strpos($queue_reader,'$wpdb->update(')===false
+    && strpos($queue_reader,'hc_agent_team_expire_queue_exclusion')!==false,
+    'the queue read helper never clears expired state without an audited expiry transaction'
+);
+hc_team_check(
+    strpos($queue_expiry,"START TRANSACTION")!==false
+    && strpos($queue_expiry,'FOR UPDATE')!==false
+    && strpos($queue_expiry,"'Automatic queue exclusion expiry reached.'")!==false
+    && strpos($queue_expiry,'hck_acquire_agent_capacity_lock($user_id, 3)')!==false
+    && strpos($queue_expiry,'finally')!==false,
+    'automatic queue expiry restores state and writes its system audit under the same workload lock and transaction'
+);
+hc_team_check(
+    strpos($queue_expiry,'publish_staff_event')>strpos($queue_expiry,'hck_release_agent_capacity_lock($user_id)')
+    && strpos($queue_expiry,'dispatch_queue')>strpos($queue_expiry,'hck_release_agent_capacity_lock($user_id)'),
+    'queue expiry only publishes realtime and resumes dispatch after releasing the workload lock'
+);
+
 echo "Support Agent team management regression checks passed.\n";

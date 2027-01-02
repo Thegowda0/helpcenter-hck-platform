@@ -5,6 +5,38 @@
 
 if (!defined('ABSPATH')) exit;
 
+/**
+ * Queue exclusion is product-specific. It blocks only agent write operations;
+ * staff-view and attachment-download permissions remain on their own routes.
+ */
+function hck_agent_queue_is_excluded($user_id = 0, $product = 'hck') {
+    $user_id = $user_id ? absint($user_id) : absint(get_current_user_id());
+    $product = sanitize_key($product);
+    if (!$user_id || !in_array($product, array('helpcenter', 'hck'), true)) return false;
+    if (!class_exists('HC_Agent_Team_Management')
+        || !method_exists('HC_Agent_Team_Management', 'is_queue_excluded')) {
+        return true;
+    }
+    return HC_Agent_Team_Management::is_queue_excluded($user_id, $product);
+}
+
+function hck_require_agent_queue_write_access($product = 'hck') {
+    if (!function_exists('hck_is_agent') || !hck_is_agent()) return;
+    $user = wp_get_current_user();
+    $is_supervisor = (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())
+        || current_user_can('manage_options')
+        || current_user_can('hc_manage_support_team')
+        || ($user && in_array('hc_support_manager', (array) $user->roles, true));
+    if ($is_supervisor) return;
+    if (hck_agent_queue_is_excluded(get_current_user_id(), $product)) {
+        $label = sanitize_key($product) === 'helpcenter' ? 'HelpCenter' : 'HCK Ticket';
+        wp_send_json_error(array(
+            'message' => 'Your ' . $label . ' queue access is read-only because your manager removed you from new work. You can still view and download existing records, but cannot reply, add notes, claim, edit, upload or receive assignments. Ask your manager to restore queue access.',
+            'code' => 'agent_queue_read_only',
+        ), 403);
+    }
+}
+
 // Send ticket-reply notifications after the AJAX response. This keeps the agent
 // composer responsive and prevents SMTP latency from holding the message request.
 add_action('hck_send_reply_notification', 'hck_send_reply_notification_job', 10, 3);
@@ -853,6 +885,7 @@ function hck_ajax_publish_realtime_message() {
 
     $uid=(int)get_current_user_id();
     $is_staff=$uid>0&&function_exists('hck_is_agent')&&hck_is_agent();
+    if ($is_staff) hck_require_agent_queue_write_access('hck');
     if ($wpdb->query('START TRANSACTION')===false) {
         wp_send_json_error(array('message'=>'The realtime relay could not start safely. Ticket polling will recover the saved reply.'),503);
     }
@@ -1160,6 +1193,7 @@ function hck_ajax_mutate_internal_note($operation, $message = '') {
     $ticket_id = absint($_POST['ticket_id'] ?? 0);
     $message_id = absint($_POST['message_id'] ?? 0);
     $uid = get_current_user_id();
+    if (function_exists('hck_is_agent') && hck_is_agent()) hck_require_agent_queue_write_access('hck');
     if (!$ticket_id || !$message_id || !in_array($operation,array('edit','delete'),true)) {
         wp_send_json_error(array('message'=>'Invalid private note request.'),400);
     }
@@ -1326,6 +1360,7 @@ function hck_ajax_send_reply() {
     $is_guest = !$user_id && $guest_ticket_id === $ticket_id;
     if (!$user_id && !$is_guest) wp_send_json_error(array('message' => 'Please verify your ticket email access first.'));
     $is_admin = hck_is_agent() ? 1 : 0;
+    if ($is_admin) hck_require_agent_queue_write_access('hck');
     if ($is_admin && !hck_user_can_handle_ticket($ticket, $user_id)) wp_send_json_error(array('message'=>'This ticket is assigned to another agent. You can view it, but only the assigned agent can reply.'),403);
     $owner_id = (int) hck_get_ticket_user_id($ticket);
     if (!$is_admin && !$is_guest && $owner_id !== $user_id) {
@@ -1912,6 +1947,7 @@ function hck_ajax_rate_ticket() {
 // =============================================
 function hck_ajax_admin_change_status() {
     if (!hck_is_agent()) wp_send_json_error(array('message' => 'Unauthorized'));
+    hck_require_agent_queue_write_access('hck');
     check_ajax_referer('hck_nonce', 'nonce');
 
     $ticket_id = intval($_POST['ticket_id'] ?? 0);
@@ -1954,7 +1990,9 @@ function hck_ajax_admin_change_status() {
     // Awaiting-reply tickets do not consume an HCK slot; returning one to an
     // actionable status must reserve a slot exactly like an approved reopen.
     $hck_reopening_requires_capacity = $target_requires_capacity && !$initial_requires_capacity;
-    $reopen_agent_id = $hck_reopening_requires_capacity ? $initial_agent_id : 0;
+    // Reopening to awaiting_reply still creates new work for the former owner,
+    // even though that status does not consume a capacity slot.
+    $reopen_agent_id = $hck_reopening ? $initial_agent_id : 0;
     $capacity_lock_acquired = false;
     if ($reopen_agent_id) {
         if (!function_exists('hck_acquire_agent_capacity_lock')
@@ -1967,15 +2005,21 @@ function hck_ajax_admin_change_status() {
             wp_send_json_error(array('message' => 'The assigned agent HCK workload is being updated. Please retry shortly.'), 409);
         }
         $capacity_lock_acquired = true;
-        $ticket_load = (int) hck_get_agent_ticket_workload_count($reopen_agent_id, $ticket_id);
-        $ticket_capacity = max(1, (int) hck_get_agent_ticket_capacity($reopen_agent_id));
-        if ($ticket_load >= PHP_INT_MAX) {
+        if (hck_agent_queue_is_excluded($reopen_agent_id, 'hck')) {
             hck_release_agent_capacity_lock($reopen_agent_id);
-            wp_send_json_error(array('message' => 'The assigned agent HCK workload could not be verified. This status change was not made.'), 503);
+            wp_send_json_error(array('message' => 'This ticket is assigned to an agent who has been removed from the HCK Ticket queue. Restore their queue access or transfer the ticket to an eligible agent before reopening.'), 409);
         }
-        if ($ticket_load >= $ticket_capacity) {
-            hck_release_agent_capacity_lock($reopen_agent_id);
-            wp_send_json_error(array('message' => 'This status change would exceed the assigned agent HCK ticket capacity (' . $ticket_capacity . '). Transfer the ticket or adjust the agent capacity first.'), 409);
+        if ($target_requires_capacity) {
+            $ticket_load = (int) hck_get_agent_ticket_workload_count($reopen_agent_id, $ticket_id);
+            $ticket_capacity = max(1, (int) hck_get_agent_ticket_capacity($reopen_agent_id));
+            if ($ticket_load >= PHP_INT_MAX) {
+                hck_release_agent_capacity_lock($reopen_agent_id);
+                wp_send_json_error(array('message' => 'The assigned agent HCK workload could not be verified. This status change was not made.'), 503);
+            }
+            if ($ticket_load >= $ticket_capacity) {
+                hck_release_agent_capacity_lock($reopen_agent_id);
+                wp_send_json_error(array('message' => 'This status change would exceed the assigned agent HCK ticket capacity (' . $ticket_capacity . '). Transfer the ticket or adjust the agent capacity first.'), 409);
+            }
         }
     }
 
@@ -2291,6 +2335,9 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
         if (!$target_eligible) {
             return $abort_assignment('That user cannot be assigned as an agent.', 400);
         }
+        if (hck_agent_queue_is_excluded($agent_id, 'hck')) {
+            return $abort_assignment('That agent has been removed from the HCK Ticket queue and cannot receive new work until a manager restores queue access.', 409);
+        }
     }
 
     if ($old_agent_id === $agent_id) {
@@ -2439,6 +2486,7 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
 // =============================================
 function hck_ajax_admin_change_agent() {
     if (!hck_is_agent()) wp_send_json_error(array('message' => 'Unauthorized'));
+    hck_require_agent_queue_write_access('hck');
     check_ajax_referer('hck_nonce', 'nonce');
 
     $ticket_id = absint($_POST['ticket_id'] ?? 0);
@@ -2545,6 +2593,7 @@ function hck_ajax_bulk_assign_tickets() {
 // =============================================
 function hck_ajax_create_ticket_on_behalf() {
     if (!function_exists('hck_is_agent') || !hck_is_agent()) wp_send_json_error(array('message'=>'Support staff access required.'),403);
+    hck_require_agent_queue_write_access('hck');
     check_ajax_referer('hck_nonce','nonce');
     global $wpdb;
     $email=sanitize_email(wp_unslash($_POST['customer_email']??''));
@@ -2584,6 +2633,10 @@ function hck_ajax_create_ticket_on_behalf() {
             wp_send_json_error(array('message'=>'The selected agent HCK workload is being updated. Please retry shortly.'),409);
         }
         $has_capacity_lock=true;
+        if (hck_agent_queue_is_excluded($agent_id, 'hck')) {
+            hck_release_agent_capacity_lock($agent_id);
+            wp_send_json_error(array('message'=>'The selected agent has been removed from the HCK Ticket queue and cannot receive new work.'),409);
+        }
         $ticket_load=(int)hck_get_agent_ticket_workload_count($agent_id);
         $ticket_capacity=max(1,(int)hck_get_agent_ticket_capacity($agent_id));
         if ($ticket_load>=PHP_INT_MAX) {
@@ -2730,6 +2783,7 @@ function hck_ajax_create_ticket_on_behalf() {
 }
 function hck_ajax_admin_change_priority() {
     if (!hck_is_agent()) wp_send_json_error(array('message' => 'Unauthorized'),403);
+    hck_require_agent_queue_write_access('hck');
     check_ajax_referer('hck_nonce', 'nonce');
 
     $ticket_id = absint($_POST['ticket_id'] ?? 0);
@@ -2859,6 +2913,7 @@ function hck_ajax_save_agent_capacity() {
 // =============================================
 function hck_ajax_add_customer_note() {
     if (!hck_is_agent()) wp_send_json_error(array('message'=>'Unauthorized'),403);
+    hck_require_agent_queue_write_access('hck');
     check_ajax_referer('hck_nonce','nonce');
     $ticket_id = absint($_POST['ticket_id'] ?? 0);
     $note = trim(sanitize_textarea_field(wp_unslash($_POST['note'] ?? '')));
@@ -3136,6 +3191,7 @@ function hck_generate_ticket_ai_summary_background($ticket_id) {
 
 function hck_ajax_generate_ticket_ai_summary() {
     if (!hck_is_agent() || current_user_can('manage_options') || current_user_can('manage_woocommerce')) wp_send_json_error(array('message'=>'Only support agents can generate ticket summaries.'),403);
+    hck_require_agent_queue_write_access('hck');
     check_ajax_referer('hck_nonce','nonce');
     $ticket_id=absint($_POST['ticket_id']??0);
     if(!$ticket_id) wp_send_json_error(array('message'=>'Invalid ticket ID.'),400);
@@ -3200,6 +3256,7 @@ function hck_ajax_upload_temp() {
     $ticket_id = absint($_POST['ticket_id'] ?? 0);
     $user_id = (int) get_current_user_id();
     $is_agent_upload = $ticket_id > 0 && $user_id > 0 && hck_is_agent();
+    if ($is_agent_upload) hck_require_agent_queue_write_access('hck');
 
     if ($ticket_id > 0) {
         $ticket = hck_get_ticket($ticket_id);
