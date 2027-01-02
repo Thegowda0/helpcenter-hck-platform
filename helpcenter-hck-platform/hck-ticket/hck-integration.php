@@ -1071,7 +1071,7 @@ function hck_release_agent_capacity_lock($agent_id) {
 }
 
 class HCK_HelpCenter_Integration {
-    const VERSION = '1.6.1';
+    const VERSION = '1.6.2';
 
     public static function register() {
         add_action('init', array(__CLASS__, 'install'), 7);
@@ -1134,7 +1134,8 @@ class HCK_HelpCenter_Integration {
             PRIMARY KEY (id),
             UNIQUE KEY token_hash (token_hash),
             KEY ticket_id (ticket_id),
-            KEY email (email)
+            KEY email (email),
+            KEY expires_at (expires_at)
         ) {$charset};");
         dbDelta("CREATE TABLE {$p}hck_guest_sessions (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -1145,7 +1146,8 @@ class HCK_HelpCenter_Integration {
             created_at datetime NOT NULL,
             PRIMARY KEY (id),
             UNIQUE KEY token_hash (token_hash),
-            KEY ticket_id (ticket_id)
+            KEY ticket_id (ticket_id),
+            KEY expires_at (expires_at)
         ) {$charset};");
         $tickets = $p . 'hck_tickets';
         $messages = $p . 'hck_ticket_messages';

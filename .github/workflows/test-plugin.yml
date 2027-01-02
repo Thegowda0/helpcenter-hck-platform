@@ -216,6 +216,7 @@ jobs:
           node tests/test-v0201-hc-staged-uploads-converted-guard.mjs
           node tests/test-v0202-hck-guest-access-rotation-transaction.mjs
           node tests/test-v0204-hck-guest-claim-single-use-lock.mjs
+          node tests/test-hck-guest-credential-cleanup.mjs
           node tests/test-v0205-hck-realtime-relay-assignment-lock.mjs
           node tests/test-v0206-hck-customer-login-otp-single-use-lock.mjs
           node tests/test-v0207-support-operations-panel-dom-and-mobile.mjs
