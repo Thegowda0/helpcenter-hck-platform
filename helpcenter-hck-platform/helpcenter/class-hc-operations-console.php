@@ -110,7 +110,7 @@ final class HC_Operations_Console {
         };
         $hc_table = $wpdb->prefix . 'hc_ai_escalations';
         if (self::table_exists($hc_table)) {
-            $resolved_at = 'COALESCE(closed_at,archived_at,last_activity,created_at)';
+            $resolved_at = 'COALESCE(closed_at,archived_at)';
             $sql = "SELECT assigned_agent_id AS agent_id,
                            SUM(CASE WHEN {$resolved_at}>=%s THEN 1 ELSE 0 END) AS resolved_7d,
                            SUM(CASE WHEN {$resolved_at}>=%s AND {$resolved_at}<%s THEN 1 ELSE 0 END) AS resolved_previous_7d
@@ -122,7 +122,7 @@ final class HC_Operations_Console {
         $hck_table = $wpdb->prefix . 'hck_tickets';
         if (self::table_exists($hck_table)) {
             $agent_expression = 'COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))';
-            $resolved_at = 'COALESCE(resolved_at,closed_at,updated_at)';
+            $resolved_at = 'COALESCE(resolved_at,closed_at)';
             $sql = "SELECT {$agent_expression} AS agent_id,
                            SUM(CASE WHEN {$resolved_at}>=%s THEN 1 ELSE 0 END) AS resolved_7d,
                            SUM(CASE WHEN {$resolved_at}>=%s AND {$resolved_at}<%s THEN 1 ELSE 0 END) AS resolved_previous_7d
@@ -173,7 +173,7 @@ final class HC_Operations_Console {
                         NULL AS avg_response_minutes, NULL AS avg_resolution_minutes
                  FROM {$hc_table}
                  WHERE assigned_agent_id>0 AND status IN ('closed','archived')
-                   AND COALESCE(closed_at,archived_at,last_activity,created_at)>=%s
+                   AND COALESCE(closed_at,archived_at)>=%s
                  GROUP BY assigned_agent_id",
                 $cutoff
             ), ARRAY_A);
@@ -183,7 +183,7 @@ final class HC_Operations_Console {
         $hck_table = $wpdb->prefix . 'hck_tickets';
         if (self::table_exists($hck_table)) {
             $agent_expression = 'COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0))';
-            $resolved_at = 'COALESCE(t.resolved_at,t.closed_at,t.updated_at)';
+            $resolved_at = 'COALESCE(t.resolved_at,t.closed_at)';
             $resolution_timestamp = 'COALESCE(t.resolved_at,t.closed_at)';
             $now = current_time('mysql');
             $hck_messages = $wpdb->prefix . 'hck_ticket_messages';
