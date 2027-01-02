@@ -2716,6 +2716,131 @@ final class HC_Control_Panel {
         <?php
     }
 
+
+    /**
+     * Aggregate overview activity from product-owned lifecycle timestamps.
+     * last_activity/updated_at are intentionally not treated as resolution dates.
+     */
+    private static function overview_activity_trends($start_date, $end_date) {
+        global $wpdb;
+        $timezone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+        $start = new DateTimeImmutable($start_date . ' 00:00:00', $timezone);
+        $end_exclusive = (new DateTimeImmutable($end_date . ' 00:00:00', $timezone))->modify('+1 day');
+        $start_datetime = $start->format('Y-m-d H:i:s');
+        $end_datetime = $end_exclusive->format('Y-m-d H:i:s');
+        $series = array('created' => array(), 'resolved' => array());
+        $cursor = $start;
+        while ($cursor < $end_exclusive) {
+            $day = $cursor->format('Y-m-d');
+            $series['created'][$day] = array('helpcenter' => 0, 'hck' => 0);
+            $series['resolved'][$day] = array('helpcenter' => 0, 'hck' => 0);
+            $cursor = $cursor->modify('+1 day');
+        }
+        $available = array('helpcenter' => false, 'hck' => false);
+        $load_product = static function($product, $table, $created_sql, $resolved_sql) use (&$series, &$available, $wpdb, $start_datetime, $end_datetime) {
+            if (!self::table_is_available($table)) return;
+            $wpdb->last_error = '';
+            $created_rows = $wpdb->get_results($wpdb->prepare($created_sql, array($start_datetime, $end_datetime)), ARRAY_A);
+            if ((string) $wpdb->last_error !== '' || !is_array($created_rows)) {
+                error_log('[HelpCenter Control Panel] Overview creation trend unavailable for ' . $product . ': ' . (string) $wpdb->last_error);
+                return;
+            }
+            foreach ($created_rows as $row) {
+                $day = (string) ($row['bucket'] ?? '');
+                if (isset($series['created'][$day])) $series['created'][$day][$product] = max(0, (int) ($row['total'] ?? 0));
+            }
+            $wpdb->last_error = '';
+            $resolved_rows = $wpdb->get_results($wpdb->prepare($resolved_sql, array($start_datetime, $end_datetime)), ARRAY_A);
+            if ((string) $wpdb->last_error !== '' || !is_array($resolved_rows)) {
+                error_log('[HelpCenter Control Panel] Overview resolution trend unavailable for ' . $product . ': ' . (string) $wpdb->last_error);
+                return;
+            }
+            foreach ($resolved_rows as $row) {
+                $day = (string) ($row['bucket'] ?? '');
+                if (isset($series['resolved'][$day])) $series['resolved'][$day][$product] = max(0, (int) ($row['total'] ?? 0));
+            }
+            $available[$product] = true;
+        };
+
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        $load_product(
+            'helpcenter',
+            $hc_table,
+            "SELECT DATE(created_at) AS bucket,COUNT(*) AS total FROM {$hc_table} WHERE created_at>=%s AND created_at<%s GROUP BY DATE(created_at)",
+            "SELECT DATE(CASE WHEN status='archived' THEN archived_at WHEN status='closed' THEN closed_at ELSE NULL END) AS bucket,COUNT(*) AS total
+             FROM {$hc_table}
+             WHERE ((status='closed' AND closed_at IS NOT NULL) OR (status='archived' AND archived_at IS NOT NULL))
+               AND (CASE WHEN status='archived' THEN archived_at WHEN status='closed' THEN closed_at ELSE NULL END)>=%s
+               AND (CASE WHEN status='archived' THEN archived_at WHEN status='closed' THEN closed_at ELSE NULL END)<%s
+             GROUP BY DATE(CASE WHEN status='archived' THEN archived_at WHEN status='closed' THEN closed_at ELSE NULL END)"
+        );
+
+        $hck_table = $wpdb->prefix . 'hck_tickets';
+        $hck_resolved_at = 'COALESCE(resolved_at,closed_at)';
+        $load_product(
+            'hck',
+            $hck_table,
+            "SELECT DATE(created_at) AS bucket,COUNT(*) AS total FROM {$hck_table}
+             WHERE created_at>=%s AND created_at<%s AND (merged_into IS NULL OR merged_into=0)
+             GROUP BY DATE(created_at)",
+            "SELECT DATE({$hck_resolved_at}) AS bucket,COUNT(*) AS total FROM {$hck_table}
+             WHERE status IN ('resolved','closed') AND {$hck_resolved_at} IS NOT NULL
+               AND {$hck_resolved_at}>=%s AND {$hck_resolved_at}<%s
+               AND (merged_into IS NULL OR merged_into=0)
+             GROUP BY DATE({$hck_resolved_at})"
+        );
+        return array('series' => $series, 'available' => $available);
+    }
+
+    /**
+     * Group the authorised agent directory by its existing manager relationship.
+     * This is a display aggregation; the team table remains authoritative.
+     */
+    private static function overview_team_distribution($agents, $is_admin) {
+        $teams = array();
+        if ($is_admin && class_exists('HC_Agent_Team_Management')) {
+            foreach ((array) HC_Agent_Team_Management::get_manager_options(0, true) as $manager) {
+                $manager_id = absint($manager['id'] ?? 0);
+                if (!$manager_id) continue;
+                $teams[$manager_id] = array(
+                    'id' => $manager_id, 'name' => (string) ($manager['name'] ?? 'Manager'),
+                    'agents' => 0, 'online' => 0, 'helpcenter' => 0, 'hck' => 0,
+                    'helpcenter_known' => true, 'hck_known' => true,
+                );
+            }
+        }
+        foreach ((array) $agents as $agent) {
+            $manager_id = absint($agent['manager_id'] ?? 0);
+            $key = $manager_id ?: -1;
+            if (!isset($teams[$key])) {
+                $teams[$key] = array(
+                    'id' => $manager_id,
+                    'name' => $manager_id ? (string) ($agent['manager_name'] ?? 'Manager') : 'Unassigned',
+                    'agents' => 0, 'online' => 0, 'helpcenter' => 0, 'hck' => 0,
+                    'helpcenter_known' => true, 'hck_known' => true,
+                );
+            }
+            $teams[$key]['agents']++;
+            if (!empty($agent['online'])) $teams[$key]['online']++;
+            if (!empty($agent['helpcenter_workload_available']) && is_numeric($agent['helpcenter_active'] ?? null)) {
+                $teams[$key]['helpcenter'] += max(0, (int) $agent['helpcenter_active']);
+            } else {
+                $teams[$key]['helpcenter_known'] = false;
+            }
+            if (!empty($agent['hck_workload_available']) && is_numeric($agent['hck_active'] ?? null)) {
+                $teams[$key]['hck'] += max(0, (int) $agent['hck_active']);
+            } else {
+                $teams[$key]['hck_known'] = false;
+            }
+        }
+        uasort($teams, static function($a, $b) {
+            if ((int) $a['agents'] !== (int) $b['agents']) return (int) $b['agents'] <=> (int) $a['agents'];
+            return strcasecmp((string) $a['name'], (string) $b['name']);
+        });
+        return array_values($teams);
+    }
+
+
     public static function render_overview() {
         if (!current_user_can('manage_options') && !(wp_get_current_user() && in_array('hc_support_manager', (array) wp_get_current_user()->roles, true))) {
             echo '<div class="hcp-notice hcp-notice-error" role="alert">A Support Manager or site administrator account is required.</div>';
@@ -2742,6 +2867,49 @@ final class HC_Control_Panel {
             if (!empty($agent['queue']['helpcenter']['excluded'])) $excluded_hc++;
             if (!empty($agent['queue']['hck']['excluded'])) $excluded_hck++;
         }
+
+        $timezone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+        $today = new DateTimeImmutable(wp_date('Y-m-d'), $timezone);
+        $period = isset($_GET['period']) && !is_array($_GET['period']) ? sanitize_key(wp_unslash($_GET['period'])) : 'month';
+        if (!in_array($period, array('today', 'week', 'month', 'custom'), true)) $period = 'month';
+        $filter_notice = '';
+        $start_date = $today->modify('first day of this month')->format('Y-m-d');
+        $end_date = $today->format('Y-m-d');
+        if ($period === 'today') {
+            $start_date = $end_date;
+        } elseif ($period === 'week') {
+            $start_date = $today->modify('monday this week')->format('Y-m-d');
+        } elseif ($period === 'custom') {
+            $raw_start = isset($_GET['start_date']) && !is_array($_GET['start_date']) ? sanitize_text_field(wp_unslash($_GET['start_date'])) : '';
+            $raw_end = isset($_GET['end_date']) && !is_array($_GET['end_date']) ? sanitize_text_field(wp_unslash($_GET['end_date'])) : '';
+            $custom_start = DateTimeImmutable::createFromFormat('!Y-m-d', $raw_start, $timezone);
+            $custom_end = DateTimeImmutable::createFromFormat('!Y-m-d', $raw_end, $timezone);
+            $valid_start = $custom_start && $custom_start->format('Y-m-d') === $raw_start;
+            $valid_end = $custom_end && $custom_end->format('Y-m-d') === $raw_end;
+            if ($valid_start && $valid_end && $custom_start <= $custom_end && $custom_start->diff($custom_end)->days <= 365) {
+                $start_date = $custom_start->format('Y-m-d');
+                $end_date = ($custom_end > $today ? $today : $custom_end)->format('Y-m-d');
+                if ($start_date > $end_date) {
+                    $period = 'month';
+                    $start_date = $today->modify('first day of this month')->format('Y-m-d');
+                    $end_date = $today->format('Y-m-d');
+                    $filter_notice = 'The selected range is in the future. Showing this month instead.';
+                }
+            } else {
+                $period = 'month';
+                $start_date = $today->modify('first day of this month')->format('Y-m-d');
+                $end_date = $today->format('Y-m-d');
+                $filter_notice = 'Choose a valid date range of no more than 366 days.';
+            }
+        }
+
+        $trends = self::overview_activity_trends($start_date, $end_date);
+        $trend_series = (array) ($trends['series'] ?? array());
+        $trend_available = (array) ($trends['available'] ?? array());
+        $team_distribution = self::overview_team_distribution($agents, $is_admin);
+        $max_team_agents = 1;
+        foreach ($team_distribution as $team) $max_team_agents = max($max_team_agents, (int) ($team['agents'] ?? 0));
+
         $manager_count = $is_admin
             ? (class_exists('HC_Agent_Team_Management') ? count(HC_Agent_Team_Management::get_manager_options(0,true)) : 0)
             : 1;
@@ -2785,15 +2953,12 @@ final class HC_Control_Panel {
             }
             $announcement_where = "a.status='published' AND (a.expires_at IS NULL OR a.expires_at>%s) AND (" . implode(' OR ', $announcement_visibility) . ")";
 
-            // Count every unread announcement visible to this user; the small
-            // recent list below is a separate query and cannot cap this total.
             $unread_sql = "SELECT COUNT(*) FROM {$announcements_table} a WHERE {$announcement_where} AND NOT EXISTS (SELECT 1 FROM {$reads_table} r WHERE r.announcement_id=a.id AND r.user_id=%d)";
             $unread_args = array_merge($announcement_args, array(get_current_user_id()));
             $wpdb->last_error = '';
             $unread_result = $wpdb->get_var($wpdb->prepare($unread_sql, $unread_args));
             $unread_error = (string) $wpdb->last_error;
 
-            // Fetch only the five newest announcements in the same audience.
             $recent_sql = "SELECT a.*,(SELECT r.read_at FROM {$reads_table} r WHERE r.announcement_id=a.id AND r.user_id=%d LIMIT 1) AS read_at FROM {$announcements_table} a WHERE {$announcement_where} ORDER BY a.published_at DESC,a.id DESC LIMIT 5";
             $recent_args = array_merge(array(get_current_user_id()), $announcement_args);
             $wpdb->last_error = '';
@@ -2808,10 +2973,74 @@ final class HC_Control_Panel {
                 error_log('[HelpCenter Control Panel] Could not load Overview announcement metrics: ' . ($unread_error ?: $recent_error ?: 'The query returned an incomplete result.'));
             }
         }
+
         $hc_value = $hc_unknown ? ($hc_active ? $hc_active . ' known' : 'Unavailable') : (string) $hc_active;
         $hck_value = $hck_unknown ? ($hck_active ? $hck_active . ' known' : 'Unavailable') : (string) $hck_active;
+        $range_label = wp_date(get_option('date_format') ?: 'M j, Y', (new DateTimeImmutable($start_date, $timezone))->getTimestamp())
+            . ' – ' . wp_date(get_option('date_format') ?: 'M j, Y', (new DateTimeImmutable($end_date, $timezone))->getTimestamp());
+        $chart_days = array_keys((array) ($trend_series['created'] ?? array()));
+        $render_trend_chart = static function($title, $metric) use ($chart_days, $trend_series, $trend_available, $range_label) {
+            $rows = (array) ($trend_series[$metric] ?? array());
+            $max_value = 0;
+            foreach ($rows as $counts) $max_value = max($max_value, (int) ($counts['helpcenter'] ?? 0), (int) ($counts['hck'] ?? 0));
+            $product_data_available = !empty($trend_available['helpcenter']) || !empty($trend_available['hck']);
+            ob_start();
+            ?>
+            <section class="hcp-surface hcp-cp-trend-card">
+                <div class="hcp-cp-trend-heading"><div><h3><?php echo esc_html($title); ?></h3><p><?php echo esc_html($range_label); ?></p></div><strong><?php
+                    $sum = 0;
+                    foreach ($rows as $counts) $sum += (int) ($counts['helpcenter'] ?? 0) + (int) ($counts['hck'] ?? 0);
+                    echo number_format_i18n($sum);
+                ?></strong></div>
+                <?php if (!$product_data_available): ?>
+                    <p class="hcp-empty-state">Trend data is currently unavailable.</p>
+                <?php else: ?>
+                    <div class="hcp-cp-chart-legend">
+                        <?php if (!empty($trend_available['helpcenter'])): ?><span><i class="hcp-cp-legend-hc"></i> HelpCenter</span><?php endif; ?>
+                        <?php if (!empty($trend_available['hck'])): ?><span><i class="hcp-cp-legend-hck"></i> HCK Tickets</span><?php endif; ?>
+                    </div>
+                    <div class="hcp-cp-bar-chart" role="img" aria-label="<?php echo esc_attr($title . ' per day from ' . $range_label); ?>">
+                        <?php foreach ($chart_days as $index => $day):
+                            $counts = (array) ($rows[$day] ?? array());
+                            $hc_count = (int) ($counts['helpcenter'] ?? 0);
+                            $hck_count = (int) ($counts['hck'] ?? 0);
+                            $hc_height = $max_value > 0 && !empty($trend_available['helpcenter']) ? max(0, (int) round(($hc_count / $max_value) * 100)) : 0;
+                            $hck_height = $max_value > 0 && !empty($trend_available['hck']) ? max(0, (int) round(($hck_count / $max_value) * 100)) : 0;
+                            $label_date = new DateTimeImmutable($day, new DateTimeZone('UTC'));
+                            $show_label = $index === 0 || $index === count($chart_days) - 1 || $label_date->format('N') === '1';
+                        ?>
+                            <div class="hcp-cp-chart-day" title="<?php echo esc_attr($day . ' · HelpCenter ' . $hc_count . ' · HCK ' . $hck_count); ?>">
+                                <div class="hcp-cp-chart-bars">
+                                    <?php if (!empty($trend_available['helpcenter'])): ?><span class="hcp-cp-chart-bar hcp-cp-chart-hc" style="height:<?php echo $hc_height; ?>%" aria-hidden="true"></span><?php endif; ?>
+                                    <?php if (!empty($trend_available['hck'])): ?><span class="hcp-cp-chart-bar hcp-cp-chart-hck" style="height:<?php echo $hck_height; ?>%" aria-hidden="true"></span><?php endif; ?>
+                                </div>
+                                <small><?php echo $show_label ? esc_html(wp_date('M j', strtotime($day . ' 12:00:00'))) : ''; ?></small>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <p class="hcp-cp-chart-footnote">Daily totals · Hover a day to see product counts.</p>
+                <?php endif; ?>
+            </section>
+            <?php
+            return (string) ob_get_clean();
+        };
         ?>
-        <div class="hcp-content-intro"><div><span class="hcp-kicker">LIVE OPERATIONS</span><h2><?php echo $is_admin ? 'Platform overview' : 'Your team overview'; ?></h2><p><?php echo $is_admin ? 'Current support staff, team presence, separate product workloads and open internal issues.' : 'A manager-scoped view of your direct-report team and its operational workload.'; ?></p></div><span class="hcp-status-pill"><i></i> Live operational data</span></div>
+        <div class="hcp-content-intro"><div><span class="hcp-kicker">MANAGEMENT OVERVIEW</span><h2><?php echo $is_admin ? 'Platform overview' : 'Your team overview'; ?></h2><p><?php echo $is_admin ? 'Current support staff, team distribution, separate product workloads and historical ticket activity.' : 'A manager-scoped view of your direct-report team and its operational workload.'; ?></p></div><span class="hcp-status-pill"><i></i> Live staff data</span></div>
+        <section class="hcp-cp-overview-filterbar" aria-label="Overview date filters">
+            <div><strong>Activity period</strong><small>Ticket creation and recorded resolution dates</small></div>
+            <form method="get" action="<?php echo esc_url(home_url('/control-panel/')); ?>">
+                <label><span>Range</span><select name="period">
+                    <option value="today" <?php selected($period, 'today'); ?>>Today</option>
+                    <option value="week" <?php selected($period, 'week'); ?>>This week</option>
+                    <option value="month" <?php selected($period, 'month'); ?>>This month</option>
+                    <option value="custom" <?php selected($period, 'custom'); ?>>Custom range</option>
+                </select></label>
+                <label><span>From</span><input type="date" name="start_date" value="<?php echo esc_attr($start_date); ?>" <?php disabled($period !== 'custom'); ?>></label>
+                <label><span>To</span><input type="date" name="end_date" value="<?php echo esc_attr($end_date); ?>" <?php disabled($period !== 'custom'); ?>></label>
+                <button type="submit" class="hcp-small-button"><i class="fa-solid fa-filter" aria-hidden="true"></i> Apply</button>
+            </form>
+        </section>
+        <?php if ($filter_notice !== ''): ?><p class="hcp-cp-filter-notice" role="status"><?php echo esc_html($filter_notice); ?></p><?php endif; ?>
         <div class="hcp-stat-grid hcp-cp-overview-stats">
             <?php foreach (array(
                 array('Support agents','fa-users',count($agents),'Accounts in this view'),
@@ -2827,6 +3056,29 @@ final class HC_Control_Panel {
             <section class="hcp-surface"><span class="hcp-kicker">HCK TICKETS</span><h3><?php echo esc_html($hck_value); ?></h3><p>Active HCK tickets<?php echo $hck_unknown ? ' · some workload data is unavailable' : ''; ?></p></section>
             <section class="hcp-surface"><span class="hcp-kicker">QUEUE PARTICIPATION</span><h3><?php echo (int) $excluded_hc; ?> / <?php echo (int) $excluded_hck; ?></h3><p>Agents excluded from HelpCenter / HCK assignment queues respectively.</p></section>
         </div>
+        <div class="hcp-cp-overview-chart-grid">
+            <?php echo $render_trend_chart('Tickets & conversations created', 'created'); ?>
+            <?php echo $render_trend_chart('Tickets & conversations resolved', 'resolved'); ?>
+        </div>
+        <section class="hcp-surface hcp-cp-team-distribution">
+            <div class="hcp-section-heading"><div><h3><?php echo $is_admin ? 'Team distribution' : 'Your team distribution'; ?></h3><p>Support agents grouped by their current manager relationship.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/managers/')); ?>">Manage teams</a></div>
+            <?php if (!$team_distribution): ?>
+                <p class="hcp-empty-state">No support-agent team distribution is available in this view.</p>
+            <?php else: ?>
+                <div class="hcp-cp-team-list">
+                    <?php foreach (array_slice($team_distribution, 0, $is_admin ? 12 : 1) as $team):
+                        $team_width = max(0, min(100, (int) round(((int) $team['agents'] / $max_team_agents) * 100)));
+                        $team_url = !empty($team['id']) ? home_url('/control-panel/teams-and-management/managers/' . (int) $team['id'] . '/') : home_url('/control-panel/agent-directory/');
+                    ?>
+                        <a class="hcp-cp-team-row" href="<?php echo esc_url($team_url); ?>">
+                            <span class="hcp-cp-team-name"><strong><?php echo esc_html($team['name']); ?></strong><small><?php echo (int) $team['agents']; ?> agents · <?php echo (int) $team['online']; ?> online</small></span>
+                            <span class="hcp-cp-team-track"><i style="width:<?php echo $team_width; ?>%"></i></span>
+                            <span class="hcp-cp-team-workload"><small>HC</small><strong><?php echo !empty($team['helpcenter_known']) ? (int) $team['helpcenter'] : '—'; ?></strong><small>HCK</small><strong><?php echo !empty($team['hck_known']) ? (int) $team['hck'] : '—'; ?></strong></span>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
         <div class="hcp-cp-overview-columns">
             <section class="hcp-surface">
                 <div class="hcp-section-heading"><div><h3>Recent bug reports</h3><p>Reports visible in your administrator or manager scope.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/bug-reports/')); ?>">View all</a></div>
