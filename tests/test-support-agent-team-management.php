@@ -261,4 +261,97 @@ hc_team_check(
     'queue expiry only publishes realtime and resumes dispatch after releasing the workload lock'
 );
 
+$archive_capture = hc_team_method($team,'public static function capture_deleted_user_snapshot(','private static function save_deleted_account_snapshot(');
+$archive_history = hc_team_method($team,'public static function get_deleted_account_history(','public static function cleanup_deleted_user(');
+$archive_cleanup = hc_team_method($team,'public static function cleanup_deleted_user(','public static function render_admin_panel(');
+hc_team_check(
+    strpos($team,"const DB_VERSION = '1.2.0'")!==false
+    && strpos($team,"'accounts' => \$wpdb->prefix . 'hc_agent_account_history'")!==false
+    && strpos($team,'UNIQUE KEY user_deleted_at')!==false,
+    'deleted support account history has a versioned dedicated table with an idempotent user/deletion key'
+);
+hc_team_check(
+    strpos($team,"add_action('delete_user', array(__CLASS__, 'capture_deleted_user_snapshot'), 1, 3)")!==false
+    && strpos($team,"add_action('deleted_user', array(__CLASS__, 'cleanup_deleted_user'), 100, 3)")!==false,
+    'support identity is captured before WordPress removes the user and persisted after deletion'
+);
+hc_team_check(
+    strpos($archive_capture,'hc_support_agent')!==false
+    && strpos($archive_capture,'hc_support_manager')!==false
+    && strpos($archive_capture,'display_name')!==false
+    && strpos($archive_capture,'user_email')!==false
+    && strpos($archive_capture,'manager_name')!==false
+    && strpos($archive_capture,'availability_status')!==false
+    && strpos($archive_capture,'heartbeat_status')!==false
+    && strpos($archive_capture,'helpcenter_queue_status')!==false
+    && strpos($archive_capture,'hck_queue_status')!==false
+    && strpos($archive_capture,'actor_email')!==false
+    && strpos($archive_capture,"'status'=>'deleted'")!==false,
+    'the pre-delete snapshot retains account identity, role, manager, last presence, queue states and deleting actor'
+);
+hc_team_check(
+    strpos($archive_history,'current_user_can(\'manage_options\')')!==false
+    && strpos($archive_history,'hc_support_manager')!==false
+    && strpos($archive_history,'manager_id=%d AND status=%s')!==false
+    && strpos($archive_history,'ORDER BY deleted_at DESC')!==false,
+    'administrators see all previous accounts while managers see only deleted users captured under their own team'
+);
+hc_team_check(
+    strpos($team,'retry_deleted_account_history')!==false
+    && strpos($team,'hc_agent_deleted_account_history_pending')!==false
+    && strpos($team,'wpdb->replace')!==false,
+    'failed archive inserts are retained and retried idempotently'
+);
+hc_team_check(
+    strpos($archive_cleanup,'save_deleted_account_snapshot($snapshot)')!==false
+    && strpos($archive_cleanup,"publish_staff_event('agent.profile'")!==false,
+    'saving a previous-account record emits a realtime roster invalidation'
+);
+$archive_capture = hc_team_method($team,'public static function capture_deleted_user_snapshot(','private static function save_deleted_account_snapshot(');
+$archive_history = hc_team_method($team,'public static function get_deleted_account_history(','public static function cleanup_deleted_user(');
+$archive_cleanup = hc_team_method($team,'public static function cleanup_deleted_user(','public static function render_admin_panel(');
+hc_team_check(
+    strpos($team,"const DB_VERSION = '1.2.0'")!==false
+    && strpos($team,"'accounts' => \$wpdb->prefix . 'hc_agent_account_history'")!==false
+    && strpos($team,'UNIQUE KEY user_deleted_at')!==false,
+    'deleted support account history has a versioned dedicated table with an idempotent user/deletion key'
+);
+hc_team_check(
+    strpos($team,"add_action('delete_user', array(__CLASS__, 'capture_deleted_user_snapshot'), 1, 3)")!==false
+    && strpos($team,"add_action('deleted_user', array(__CLASS__, 'cleanup_deleted_user'), 100, 3)")!==false,
+    'support identity is captured before WordPress removes the user and persisted after deletion'
+);
+hc_team_check(
+    strpos($archive_capture,'hc_support_agent')!==false
+    && strpos($archive_capture,'hc_support_manager')!==false
+    && strpos($archive_capture,'display_name')!==false
+    && strpos($archive_capture,'user_email')!==false
+    && strpos($archive_capture,'manager_name')!==false
+    && strpos($archive_capture,'availability_status')!==false
+    && strpos($archive_capture,'heartbeat_status')!==false
+    && strpos($archive_capture,'helpcenter_queue_status')!==false
+    && strpos($archive_capture,'hck_queue_status')!==false
+    && strpos($archive_capture,'actor_email')!==false
+    && strpos($archive_capture,"'status'=>'deleted'")!==false,
+    'the pre-delete snapshot retains account identity, role, manager, last presence, queue states and deleting actor'
+);
+hc_team_check(
+    strpos($archive_history,"current_user_can('manage_options')")!==false
+    && strpos($archive_history,'hc_support_manager')!==false
+    && strpos($archive_history,'manager_id=%d AND status=%s')!==false
+    && strpos($archive_history,'ORDER BY deleted_at DESC')!==false
+    && strpos($archive_history,'$page = min($page, $pages)')!==false,
+    'administrators see all previous accounts while managers see only deleted users captured under their own team, with page bounds validated'
+);
+hc_team_check(
+    strpos($team,'retry_deleted_account_history')!==false
+    && strpos($team,'hc_agent_deleted_account_history_pending')!==false
+    && strpos($team,'wpdb->replace')!==false,
+    'failed archive inserts are retained and retried idempotently'
+);
+hc_team_check(
+    strpos($archive_cleanup,'save_deleted_account_snapshot($snapshot)')!==false
+    && strpos($archive_cleanup,"publish_staff_event('agent.profile'")!==false,
+    'saving a previous-account record emits a realtime roster invalidation'
+);
 echo "Support Agent team management regression checks passed.\n";

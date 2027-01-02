@@ -490,9 +490,46 @@ final class HC_Control_Panel {
             );
         }
 
+        $previous_page = max(1, absint($_POST['previous_page'] ?? 1));
+        $previous_history = class_exists('HC_Agent_Team_Management')
+            ? HC_Agent_Team_Management::get_deleted_account_history($previous_page, 25)
+            : new WP_Error('deleted_account_history_unavailable', 'Previous Support Account history is unavailable.');
+        $previous_history_available = is_array($previous_history);
+        $previous_accounts = array();
+        $previous_total = 0;
+        $previous_pages = 1;
+        if ($previous_history_available) {
+            $previous_total = max(0, (int) ($previous_history['total'] ?? 0));
+            $previous_pages = max(1, (int) ($previous_history['pages'] ?? 1));
+            foreach ((array) ($previous_history['rows'] ?? array()) as $previous) {
+                $previous_accounts[] = array(
+                    'user_id' => absint($previous['user_id'] ?? 0),
+                    'display_name' => sanitize_text_field((string) ($previous['display_name'] ?? '')),
+                    'user_login' => sanitize_user((string) ($previous['user_login'] ?? ''), true),
+                    'user_email' => sanitize_email((string) ($previous['user_email'] ?? '')),
+                    'role_snapshot' => sanitize_text_field((string) ($previous['role_snapshot'] ?? 'Support Agent')),
+                    'status' => sanitize_key((string) ($previous['status'] ?? 'deleted')),
+                    'manager_name' => sanitize_text_field((string) ($previous['manager_name'] ?? '')),
+                    'availability_status' => sanitize_text_field((string) ($previous['availability_status'] ?? 'Unknown')),
+                    'heartbeat_status' => sanitize_text_field((string) ($previous['heartbeat_status'] ?? 'unknown')),
+                    'last_seen' => sanitize_text_field((string) ($previous['last_seen'] ?? '')),
+                    'helpcenter_queue_status' => sanitize_text_field((string) ($previous['helpcenter_queue_status'] ?? 'Unknown')),
+                    'hck_queue_status' => sanitize_text_field((string) ($previous['hck_queue_status'] ?? 'Unknown')),
+                    'actor_name' => sanitize_text_field((string) ($previous['actor_name'] ?? 'System')),
+                    'actor_email' => sanitize_email((string) ($previous['actor_email'] ?? '')),
+                    'deleted_at' => sanitize_text_field((string) ($previous['deleted_at'] ?? '')),
+                );
+            }
+        }
+
         wp_send_json_success(array(
             'agents' => $agents,
             'count' => count($agents),
+            'previous_history_available' => $previous_history_available,
+            'previous_accounts' => $previous_accounts,
+            'previous_total' => $previous_total,
+            'previous_page' => $previous_page,
+            'previous_pages' => $previous_pages,
             'generated_at' => current_time('mysql'),
         ));
     }
@@ -589,7 +626,7 @@ final class HC_Control_Panel {
             <a class="hcp-clear-filters" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>">Clear</a>
         </form>
         <?php if (!$agents): ?>
-            <div class="hcp-empty-state">No agents match these filters. Clear the filters or check the manager assignment and queue settings.</div>
+            <div class="hcp-empty-state hcp-directory-empty-state">No agents match these filters. Clear the filters or check the manager assignment and queue settings.</div>
         <?php else: ?>
             <div class="hcp-agent-card-grid" id="hcpAgentDirectoryGrid">
                 <?php foreach ($agents as $agent):
@@ -619,6 +656,52 @@ final class HC_Control_Panel {
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
+        <?php
+            $previous_page = max(1, absint($_GET['previous_page'] ?? 1));
+            $previous_history = HC_Agent_Team_Management::get_deleted_account_history($previous_page, 25);
+            $previous_rows = is_array($previous_history) ? (array) ($previous_history['rows'] ?? array()) : array();
+            $previous_total = is_array($previous_history) ? max(0, (int) ($previous_history['total'] ?? 0)) : 0;
+            $previous_pages = is_array($previous_history) ? max(1, (int) ($previous_history['pages'] ?? 1)) : 1;
+        ?>
+        <section class="hcp-form-card hcp-previous-account-history" id="hcpPreviousAccountHistory">
+            <div class="hcp-previous-account-heading">
+                <div><span class="hcp-kicker">FORMER SUPPORT USERS</span><h3>Previous Support Accounts</h3><p>Deleted Support Agent and Support Manager accounts are retained here separately from active agents. This is a read-only history; it does not restore or reactivate WordPress accounts. Only deletions recorded after this archive was enabled can be listed; older WordPress deletions did not preserve enough identity data to reconstruct.</p></div>
+                <span class="hcp-previous-account-count" data-hcp-previous-count><?php echo number_format_i18n($previous_total); ?> deleted</span>
+            </div>
+            <?php if (is_wp_error($previous_history)): ?>
+                <div class="hcp-notice hcp-notice-error" role="status"><?php echo esc_html($previous_history->get_error_message()); ?></div>
+            <?php else: ?>
+                <div class="hcp-empty-state" data-hcp-previous-empty <?php echo $previous_rows ? 'hidden' : ''; ?>>No deleted support accounts have been recorded yet.</div>
+                <div class="hcp-previous-account-table-wrap" <?php echo $previous_rows ? '' : 'hidden'; ?>>
+                    <table class="hcp-previous-account-table">
+                        <thead><tr><th>Previous user</th><th>Account status</th><th>Role</th><th>Former manager</th><th>Last availability</th><th>Heartbeat</th><th>HelpCenter</th><th>HCK Ticket</th><th>Deleted by</th><th>Deleted at</th></tr></thead>
+                        <tbody data-hcp-previous-account-rows>
+                        <?php foreach ($previous_rows as $previous): ?>
+                            <tr>
+                                <td><strong><?php echo esc_html((string) ($previous['display_name'] ?: $previous['user_login'])); ?></strong><small><?php echo esc_html((string) $previous['user_email']); ?></small><small>@<?php echo esc_html((string) $previous['user_login']); ?> · ID <?php echo (int) $previous['user_id']; ?></small></td>
+                                <td><span class="hcp-previous-deleted-status">Deleted</span></td>
+                                <td><?php echo esc_html((string) $previous['role_snapshot']); ?></td>
+                                <td><?php echo esc_html((string) ($previous['manager_name'] ?: 'No manager recorded')); ?></td>
+                                <td><strong><?php echo esc_html((string) $previous['availability_status']); ?></strong><?php if (!empty($previous['last_seen'])): ?><small>Last seen <?php echo esc_html((string) $previous['last_seen']); ?></small><?php endif; ?></td>
+                                <td><?php echo esc_html(ucwords(str_replace('_', ' ', (string) $previous['heartbeat_status']))); ?></td>
+                                <td><?php echo esc_html((string) $previous['helpcenter_queue_status']); ?></td>
+                                <td><?php echo esc_html((string) $previous['hck_queue_status']); ?></td>
+                                <td><?php echo esc_html((string) ($previous['actor_name'] ?: 'System')); ?><?php if (!empty($previous['actor_email'])): ?><small><?php echo esc_html((string) $previous['actor_email']); ?></small><?php endif; ?></td>
+                                <td><?php echo esc_html((string) $previous['deleted_at']); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <nav class="hcp-previous-account-pagination" data-hcp-previous-pagination aria-label="Previous Support Accounts pages">
+                    <span data-hcp-previous-page-label>Page <?php echo (int) $previous_page; ?> of <?php echo (int) $previous_pages; ?></span>
+                    <div data-hcp-previous-page-links>
+                        <?php if ($previous_page > 1): ?><a href="<?php echo esc_url(add_query_arg('previous_page', $previous_page - 1, home_url('/control-panel/agent-directory/'))); ?>">Previous</a><?php endif; ?>
+                        <?php if ($previous_page < $previous_pages): ?><a href="<?php echo esc_url(add_query_arg('previous_page', $previous_page + 1, home_url('/control-panel/agent-directory/'))); ?>">Next</a><?php endif; ?>
+                    </div>
+                </nav>
+            <?php endif; ?>
+        </section>
         <?php
     }
 

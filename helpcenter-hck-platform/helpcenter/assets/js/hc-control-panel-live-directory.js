@@ -9,6 +9,8 @@
     var liveNodes = Array.prototype.slice.call(document.querySelectorAll('[data-hcp-live-status]'));
     var filters = document.querySelector('.hcp-directory-filters');
     var agents = [];
+    var previousAccounts = [];
+    var previousPageMeta = { page: Number(config.previousPage) || 1, pages: 1, total: 0 };
     var requestBusy = false;
     var refreshQueued = false;
     var refreshTimer = null;
@@ -149,13 +151,12 @@
         var count = document.getElementById('hcpAgentDirectoryCount');
         text(count, visible.length + ' agent' + (visible.length === 1 ? '' : 's'));
 
-        var emptyNodes = document.querySelectorAll('.hcp-empty-state');
-        if (!emptyNodes.length && !visible.length) {
-            var empty = make('div', 'hcp-empty-state', 'No agents match these filters. Clear the filters or check the manager assignment and queue settings.');
-            directoryGrid.insertAdjacentElement('afterend', empty);
-            emptyNodes = [empty];
+        var emptyNode = document.querySelector('.hcp-directory-empty-state');
+        if (!emptyNode && !visible.length) {
+            emptyNode = make('div', 'hcp-empty-state hcp-directory-empty-state', 'No agents match these filters. Clear the filters or check the manager assignment and queue settings.');
+            directoryGrid.insertAdjacentElement('beforebegin', emptyNode);
         }
-        Array.prototype.forEach.call(emptyNodes, function (node) { node.hidden = visible.length > 0; });
+        if (emptyNode) emptyNode.hidden = visible.length > 0;
         directoryGrid.hidden = visible.length === 0;
     }
 
@@ -228,6 +229,70 @@
         });
     }
 
+    function renderPreviousAccounts() {
+        var rows = document.querySelector('[data-hcp-previous-account-rows]');
+        if (!rows) return;
+        var count = document.querySelector('[data-hcp-previous-count]');
+        text(count, previousPageMeta.total + ' deleted');
+        var empty = document.querySelector('[data-hcp-previous-empty]');
+        var section = document.getElementById('hcpPreviousAccountHistory');
+        var tableWrap = section ? section.querySelector('.hcp-previous-account-table-wrap') : null;
+        if (!previousAccounts.length) {
+            rows.replaceChildren();
+            if (empty) empty.hidden = false;
+            if (tableWrap) tableWrap.hidden = true;
+            return;
+        }
+        if (empty) empty.hidden = true;
+        if (tableWrap) tableWrap.hidden = false;
+        var fragment = document.createDocumentFragment();
+        previousAccounts.forEach(function (account) {
+            var tr = make('tr');
+            var identity = make('td');
+            identity.appendChild(make('strong', '', account.display_name || account.user_login || 'Previous support user'));
+            identity.appendChild(make('small', '', account.user_email || ''));
+            identity.appendChild(make('small', '', '@' + (account.user_login || '') + ' · ID ' + (account.user_id || '')));
+            tr.appendChild(identity);
+            var accountStatus = make('td');
+            accountStatus.appendChild(make('span', 'hcp-previous-deleted-status', account.status === 'deleted' ? 'Deleted' : (account.status || 'Unknown')));
+            tr.appendChild(accountStatus);
+            tr.appendChild(make('td', '', account.role_snapshot || 'Support Agent'));
+            tr.appendChild(make('td', '', account.manager_name || 'No manager recorded'));
+            var availability = make('td');
+            availability.appendChild(make('strong', '', account.availability_status || 'Unknown'));
+            if (account.last_seen) availability.appendChild(make('small', '', 'Last seen ' + account.last_seen));
+            tr.appendChild(availability);
+            tr.appendChild(make('td', '', String(account.heartbeat_status || 'unknown').replace(/_/g, ' ')));
+            tr.appendChild(make('td', '', account.helpcenter_queue_status || 'Unknown'));
+            tr.appendChild(make('td', '', account.hck_queue_status || 'Unknown'));
+            var actor = make('td');
+            actor.appendChild(make('strong', '', account.actor_name || 'System'));
+            if (account.actor_email) actor.appendChild(make('small', '', account.actor_email));
+            tr.appendChild(actor);
+            tr.appendChild(make('td', '', account.deleted_at || ''));
+            fragment.appendChild(tr);
+        });
+        rows.replaceChildren(fragment);
+        var nav = document.querySelector('[data-hcp-previous-pagination]');
+        var pageLabel = nav && nav.querySelector('[data-hcp-previous-page-label]');
+        var links = nav && nav.querySelector('[data-hcp-previous-page-links]');
+        text(pageLabel, 'Page ' + previousPageMeta.page + ' of ' + previousPageMeta.pages);
+        if (links) {
+            var linkFragment = document.createDocumentFragment();
+            if (previousPageMeta.page > 1) {
+                var previousLink = make('a', '', 'Previous');
+                previousLink.href = config.directoryUrl + '?previous_page=' + (previousPageMeta.page - 1);
+                linkFragment.appendChild(previousLink);
+            }
+            if (previousPageMeta.page < previousPageMeta.pages) {
+                var nextLink = make('a', '', 'Next');
+                nextLink.href = config.directoryUrl + '?previous_page=' + (previousPageMeta.page + 1);
+                linkFragment.appendChild(nextLink);
+            }
+            links.replaceChildren(linkFragment);
+        }
+    }
+
     function refresh() {
         if (destroyed) return Promise.resolve();
         if (requestBusy) {
@@ -239,6 +304,7 @@
         var body = new FormData();
         body.append('action', 'hc_cp_agent_snapshot');
         body.append('nonce', config.nonce);
+        body.append('previous_page', String(config.previousPage || 1));
 
         return window.fetch(config.ajaxUrl, {
             method: 'POST',
@@ -251,7 +317,17 @@
                     throw new Error(json && json.data && json.data.message ? json.data.message : 'Live directory refresh failed.');
                 }
                 agents = json.data.agents;
+                if (json.data.previous_history_available !== false) {
+                    previousAccounts = Array.isArray(json.data.previous_accounts) ? json.data.previous_accounts : [];
+                    previousPageMeta = {
+                        page: Number(json.data.previous_page) || Number(config.previousPage) || 1,
+                        pages: Math.max(1, Number(json.data.previous_pages) || 1),
+                        total: Math.max(0, Number(json.data.previous_total) || 0)
+                    };
+                    renderPreviousAccounts();
+                }
                 renderDirectory();
+                renderPreviousAccounts();
                 updateProfile();
                 stampUpdated();
             });

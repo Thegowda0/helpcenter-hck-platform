@@ -275,6 +275,23 @@ button,input{font:inherit}
 .hcp-agent-performance-detail-grid dd{margin:0;color:#3d4a61;font-size:8px;font-weight:800;text-align:right;overflow-wrap:anywhere}
 .hcp-agent-performance-detail-grid p{margin:8px 0 0;color:#8994a6;font-size:8px;line-height:1.5}
 .hcp-agent-performance-footnote{margin:11px 0 0;color:#8994a6;font-size:8px;line-height:1.55}
+.hcp-previous-account-history{max-width:100%;margin:18px 0 0}
+.hcp-previous-account-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px}
+.hcp-previous-account-heading h3{margin:3px 0 5px;font-size:13px}
+.hcp-previous-account-heading p{max-width:760px;margin:0;color:var(--hcp-muted);font-size:9px;line-height:1.6}
+.hcp-previous-account-count{flex:0 0 auto;padding:5px 8px;border:1px solid var(--hcp-line);border-radius:99px;background:#f8f9fc;color:#64728a;font-size:9px;font-weight:800}
+.hcp-previous-account-table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.hcp-previous-account-table{width:100%;min-width:980px;border-collapse:separate;border-spacing:0;font-size:9px}
+.hcp-previous-account-table th{padding:10px 11px;background:#f7f8fc;color:#8792a5;text-align:left;font-size:8px;font-weight:850;white-space:nowrap}
+.hcp-previous-account-table td{padding:10px 11px;border-bottom:1px solid #edf0f5;color:#536077;vertical-align:top;white-space:normal}
+.hcp-previous-account-table td strong,.hcp-previous-account-table td small{display:block;overflow-wrap:anywhere}
+.hcp-previous-deleted-status{display:inline-flex;padding:4px 7px;border:1px solid #f1d0c8;border-radius:99px;background:#fff2ef;color:#a34436;font-size:8px;font-weight:850;letter-spacing:.04em}
+.hcp-previous-account-table td strong{color:#344158;font-size:9px}
+.hcp-previous-account-table td small{margin-top:3px;color:#929caf;font-size:8px}
+.hcp-previous-account-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;color:#8792a5;font-size:9px}
+.hcp-previous-account-pagination>div{display:flex;gap:7px}
+.hcp-previous-account-pagination a{display:inline-flex;align-items:center;min-height:30px;padding:0 10px;border:1px solid var(--hcp-line);border-radius:8px;color:#5d6780;text-decoration:none;font-weight:700}
+.hcp-previous-account-table-wrap[hidden],[data-hcp-previous-empty][hidden]{display:none!important}
 .hcp-profile-assigned-work{margin-top:14px;padding-top:13px;border-top:1px solid #edf0f5}
 .hcp-profile-assigned-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
 .hcp-profile-assigned-heading h4{margin:0 0 4px;color:#44516a;font-size:10px;font-weight:850}
@@ -646,6 +663,7 @@ button,input{font:inherit}
  .hcp-recipient-grid>div{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:620px){
+ .hcp-previous-account-heading,.hcp-previous-account-pagination{align-items:flex-start;flex-direction:column}
  .hcp-agent-performance-heading{align-items:flex-start;flex-direction:column}
  .hcp-agent-performance-grid,.hcp-profile-assigned-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .hcp-agent-performance-detail-grid{grid-template-columns:minmax(0,1fr)}
@@ -814,6 +832,7 @@ window.HCCPAgentDirectory = <?php echo wp_json_encode(array(
     'nonce' => wp_create_nonce('hc_cp_agent_snapshot'),
     'realtimeNonce' => wp_create_nonce('hc_agent_portal'),
     'agentId' => (int) $cp_agent_id,
+    'previousPage' => max(1, absint($_GET['previous_page'] ?? 1)),
     'directoryUrl' => home_url('/control-panel/agent-directory/'),
 )); ?>;
 </script>

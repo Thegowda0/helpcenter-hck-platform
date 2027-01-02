@@ -5,9 +5,10 @@
 if (!defined('ABSPATH')) exit;
 
 final class HC_Agent_Team_Management {
-    const DB_VERSION = '1.1.0';
+    const DB_VERSION = '1.2.0';
     private static $managed_role_change = false;
     private static $role_transition_snapshots = array();
+    private static $deleted_user_snapshots = array();
 
     public static function register() {
         add_action('init', array(__CLASS__, 'install'), 34);
@@ -15,7 +16,10 @@ final class HC_Agent_Team_Management {
         // Capture the full user-capability map before WP_User::set_role() clears it.
         add_action('remove_user_role', array(__CLASS__, 'capture_role_transition_access'), 1, 3);
         add_action('set_user_role', array(__CLASS__, 'role_changed'), 100, 3);
+        // Snapshot the support identity before WordPress removes wp_users/usermeta.
+        add_action('delete_user', array(__CLASS__, 'capture_deleted_user_snapshot'), 1, 3);
         add_action('deleted_user', array(__CLASS__, 'cleanup_deleted_user'), 100, 3);
+        add_action('hc_agent_retry_deleted_account_history', array(__CLASS__, 'retry_deleted_account_history'));
         add_filter('map_meta_cap', array(__CLASS__, 'guard_manager_delete_capability'), 10, 4);
         add_action('hc_agent_team_expire_queue_exclusion', array(__CLASS__, 'expire_queue_exclusion'), 10, 2);
     }
@@ -26,6 +30,7 @@ final class HC_Agent_Team_Management {
             'teams' => $wpdb->prefix . 'hc_agent_team_members',
             'queues' => $wpdb->prefix . 'hc_agent_queue_controls',
             'audit' => $wpdb->prefix . 'hc_agent_team_audit',
+            'accounts' => $wpdb->prefix . 'hc_agent_account_history',
         );
     }
 
@@ -72,6 +77,31 @@ final class HC_Agent_Team_Management {
             PRIMARY KEY  (id),
             KEY subject_created (subject_id,created_at),
             KEY actor_created (actor_id,created_at)
+        ) {$charset};");
+        dbDelta("CREATE TABLE {$tables['accounts']} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            user_id bigint(20) unsigned NOT NULL,
+            display_name varchar(191) NOT NULL DEFAULT '',
+            user_login varchar(191) NOT NULL DEFAULT '',
+            user_email varchar(191) NOT NULL DEFAULT '',
+            role_snapshot varchar(191) NOT NULL DEFAULT '',
+            manager_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            manager_name varchar(191) NOT NULL DEFAULT '',
+            availability_status varchar(40) NOT NULL DEFAULT 'Unknown',
+            heartbeat_status varchar(40) NOT NULL DEFAULT 'unknown',
+            last_seen datetime NULL,
+            helpcenter_queue_status varchar(40) NOT NULL DEFAULT 'Unknown',
+            hck_queue_status varchar(40) NOT NULL DEFAULT 'Unknown',
+            status varchar(30) NOT NULL DEFAULT 'deleted',
+            actor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            actor_name varchar(191) NOT NULL DEFAULT '',
+            actor_email varchar(191) NOT NULL DEFAULT '',
+            source varchar(60) NOT NULL DEFAULT 'wordpress_delete',
+            deleted_at datetime NOT NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY user_deleted_at (user_id,deleted_at),
+            KEY manager_deleted (manager_id,deleted_at),
+            KEY status_deleted (status,deleted_at)
         ) {$charset};");
         foreach ($tables as $table_name) {
             $like = method_exists($wpdb, 'esc_like') ? $wpdb->esc_like($table_name) : addcslashes($table_name, '_%\\\\');
@@ -1798,12 +1828,201 @@ final class HC_Agent_Team_Management {
         unset(self::$role_transition_snapshots[$user_id]);
     }
 
+    /**
+     * Capture the staff identity and routing state while the WordPress user still exists.
+     * This in-memory snapshot is written to the dedicated history table only after
+     * the deleted_user hook confirms the account was removed.
+     */
+    public static function capture_deleted_user_snapshot($user_id, $reassign = 0, $user = null) {
+        global $wpdb;
+        $id = absint($user_id);
+        if (!$id) return;
+        if (!is_object($user) || empty($user->ID)) $user = get_userdata($id);
+        if (!$user || (int) $user->ID !== $id) return;
+        $roles = array_values(array_unique(array_map('sanitize_key', (array) ($user->roles ?? array()))));
+        $is_agent = in_array('hc_support_agent', $roles, true);
+        $is_manager = in_array('hc_support_manager', $roles, true);
+        if (!$is_agent && !$is_manager) return;
+
+        $tables = self::tables();
+        $wpdb->last_error = '';
+        $manager_id = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d LIMIT 1",
+            $id
+        ));
+        if (!empty($wpdb->last_error) || !$manager_id) {
+            $manager_id = absint(get_user_meta($id, 'hc_support_manager_id', true));
+        }
+        $manager = $manager_id ? get_userdata($manager_id) : false;
+
+        $presence_table = $wpdb->prefix . 'hc_ai_support_presence';
+        $wpdb->last_error = '';
+        $presence = $wpdb->get_row($wpdb->prepare(
+            "SELECT is_available,force_logged_out,last_seen FROM {$presence_table} WHERE user_id=%d LIMIT 1",
+            $id
+        ), ARRAY_A);
+        $presence_verified = empty($wpdb->last_error);
+        $last_seen = $presence_verified && is_array($presence) && !empty($presence['last_seen']) ? (string) $presence['last_seen'] : '';
+        $heartbeat_cutoff = wp_date('Y-m-d H:i:s', time() - 35);
+        $heartbeat = !$presence_verified ? 'unknown' : ($last_seen === '' ? 'missing' : (strcmp($last_seen, $heartbeat_cutoff) >= 0 ? 'fresh' : 'stale'));
+        $availability = !$presence_verified
+            ? 'Unknown'
+            : (!empty($presence['force_logged_out'])
+                ? 'Forced logout'
+                : (!empty($presence['is_available'])
+                    ? ($heartbeat === 'fresh' ? 'Available' : 'Heartbeat ' . $heartbeat)
+                    : 'Offline'));
+
+        $queue_status = array('helpcenter'=>'In queue','hck'=>'In queue');
+        foreach (array('helpcenter','hck') as $product) {
+            $wpdb->last_error = '';
+            $queue = $wpdb->get_row($wpdb->prepare(
+                "SELECT is_excluded,expires_at FROM {$tables['queues']} WHERE user_id=%d AND product=%s LIMIT 1",
+                $id,
+                $product
+            ), ARRAY_A);
+            if (!empty($wpdb->last_error)) {
+                $queue_status[$product] = 'Unknown';
+            } elseif (is_array($queue) && !empty($queue['is_excluded'])
+                && (empty($queue['expires_at']) || strcmp((string) $queue['expires_at'], current_time('mysql')) > 0)) {
+                $queue_status[$product] = 'Read-only';
+            }
+        }
+
+        $actor_id = get_current_user_id();
+        $actor = $actor_id ? get_userdata($actor_id) : false;
+        self::$deleted_user_snapshots[$id] = array(
+            'user_id'=>$id,
+            'display_name'=>sanitize_text_field((string) ($user->display_name ?? '')),
+            'user_login'=>sanitize_user((string) ($user->user_login ?? ''), true),
+            'user_email'=>sanitize_email((string) ($user->user_email ?? '')),
+            'role_snapshot'=>$is_manager ? 'Support Manager' : 'Support Agent',
+            'manager_id'=>$manager_id,
+            'manager_name'=>$manager ? sanitize_text_field((string) ($manager->display_name ?: $manager->user_login)) : '',
+            'availability_status'=>$availability,
+            'heartbeat_status'=>$heartbeat,
+            'last_seen'=>$last_seen !== '' ? $last_seen : null,
+            'helpcenter_queue_status'=>$queue_status['helpcenter'],
+            'hck_queue_status'=>$queue_status['hck'],
+            'status'=>'deleted',
+            'actor_id'=>$actor_id,
+            'actor_name'=>$actor ? sanitize_text_field((string) ($actor->display_name ?: $actor->user_login)) : ($actor_id ? 'Unknown account' : 'System'),
+            'actor_email'=>$actor ? sanitize_email((string) $actor->user_email) : '',
+            'source'=>'wordpress_delete',
+            'deleted_at'=>current_time('mysql'),
+        );
+    }
+
+    /**
+     * Persist one immutable deleted-account snapshot. The unique user/deleted_at
+     * key makes retries idempotent if a prior DB write succeeded but option
+     * cleanup did not.
+     */
+    private static function save_deleted_account_snapshot($snapshot) {
+        global $wpdb;
+        if (!is_array($snapshot) || empty($snapshot['user_id']) || empty($snapshot['deleted_at'])) return false;
+        $tables = self::tables();
+        $wpdb->last_error = '';
+        $saved = $wpdb->replace($tables['accounts'], $snapshot, array(
+            '%d','%s','%s','%s','%s','%d','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s','%s'
+        ));
+        return $saved !== false && empty($wpdb->last_error);
+    }
+
+    private static function queue_deleted_account_snapshot_retry($snapshot) {
+        if (!is_array($snapshot) || empty($snapshot['user_id'])) return false;
+        $pending = get_option('hc_agent_deleted_account_history_pending', array());
+        if (!is_array($pending)) $pending = array();
+        $pending[(string) absint($snapshot['user_id'])] = $snapshot;
+        if (!update_option('hc_agent_deleted_account_history_pending', $pending, false)
+            && get_option('hc_agent_deleted_account_history_pending', array()) !== $pending) {
+            error_log('[HelpCenter teams] Could not persist retry data for deleted support account ' . absint($snapshot['user_id']) . '.');
+            return false;
+        }
+        if (!wp_next_scheduled('hc_agent_retry_deleted_account_history')) {
+            wp_schedule_single_event(time() + 60, 'hc_agent_retry_deleted_account_history');
+        }
+        return true;
+    }
+
+    public static function retry_deleted_account_history() {
+        $pending = get_option('hc_agent_deleted_account_history_pending', array());
+        if (!is_array($pending) || !$pending) return;
+        foreach ($pending as $user_id => $snapshot) {
+            if (self::save_deleted_account_snapshot($snapshot)) {
+                unset($pending[$user_id]);
+                if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.profile', array('agent_id' => absint($user_id), 'deleted' => true));
+            }
+        }
+        update_option('hc_agent_deleted_account_history_pending', $pending, false);
+        if ($pending && !wp_next_scheduled('hc_agent_retry_deleted_account_history')) {
+            wp_schedule_single_event(time() + 300, 'hc_agent_retry_deleted_account_history');
+        }
+    }
+
+    /**
+     * Return deleted support accounts. Managers can see only former agents
+     * whose captured manager_id matches their own account; administrators see all.
+     */
+    public static function get_deleted_account_history($page = 1, $per_page = 25) {
+        global $wpdb;
+        $manager_id = 0;
+        if (!current_user_can('manage_options')) {
+            $viewer = wp_get_current_user();
+            if (!$viewer || !in_array('hc_support_manager', (array) $viewer->roles, true)) {
+                return new WP_Error('deleted_account_history_forbidden', 'Support Manager or administrator access is required.');
+            }
+            $manager_id = (int) $viewer->ID;
+        }
+
+        $tables = self::tables();
+        $page = max(1, absint($page));
+        $per_page = max(1, min(50, absint($per_page) ?: 25));
+        $where = $manager_id ? ' WHERE manager_id=%d AND status=%s' : ' WHERE status=%s';
+        $count_sql = "SELECT COUNT(*) FROM {$tables['accounts']}{$where}";
+        $rows_sql = "SELECT * FROM {$tables['accounts']}{$where} ORDER BY deleted_at DESC,id DESC LIMIT %d OFFSET %d";
+        $args = $manager_id ? array($manager_id,'deleted') : array('deleted');
+        $wpdb->last_error = '';
+        $total = (int) $wpdb->get_var($wpdb->prepare($count_sql, $args));
+        if (!empty($wpdb->last_error)) {
+            return new WP_Error('deleted_account_history_unavailable', 'Previous account history could not be loaded.');
+        }
+        $pages = max(1, (int) ceil($total / $per_page));
+        $page = min($page, $pages);
+        $offset = ($page - 1) * $per_page;
+        $wpdb->last_error = '';
+        $rows = $wpdb->get_results($wpdb->prepare($rows_sql, array_merge($args,array($per_page,$offset))), ARRAY_A);
+        if (!empty($wpdb->last_error) || !is_array($rows)) {
+            return new WP_Error('deleted_account_history_unavailable', 'Previous account history could not be loaded.');
+        }
+        return array(
+            'rows'=>$rows,
+            'total'=>$total,
+            'page'=>$page,
+            'per_page'=>$per_page,
+            'pages'=>$pages,
+        );
+    }
+
     public static function cleanup_deleted_user($user_id, $reassign = 0, $user = null) {
         global $wpdb;
         $tables = self::tables();
         $id = absint($user_id);
         if (!$id) return;
-        foreach (array($wpdb->users, $tables['teams'], $tables['queues'], $tables['audit']) as $required_table) {
+        if (!isset(self::$deleted_user_snapshots[$id]) && is_object($user)) {
+            self::capture_deleted_user_snapshot($id, $reassign, $user);
+        }
+        $snapshot = self::$deleted_user_snapshots[$id] ?? null;
+        if (is_array($snapshot)) {
+            if (!self::save_deleted_account_snapshot($snapshot)) {
+                error_log('[HelpCenter teams] Deleted support account history could not be saved for user ' . $id . ': ' . $wpdb->last_error);
+                self::queue_deleted_account_snapshot_retry($snapshot);
+            } else {
+                if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.profile', array('agent_id' => $id, 'deleted' => true));
+            }
+            unset(self::$deleted_user_snapshots[$id]);
+        }
+        foreach (array($wpdb->users, $tables['teams'], $tables['queues'], $tables['audit'], $tables['accounts']) as $required_table) {
             $wpdb->last_error = '';
             $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $required_table), ARRAY_A);
             if (!empty($wpdb->last_error) || !is_array($status) || empty($status['Engine']) || strcasecmp((string)$status['Engine'], 'InnoDB') !== 0) {
