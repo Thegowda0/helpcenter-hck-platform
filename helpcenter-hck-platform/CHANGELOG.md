@@ -1,3 +1,29 @@
+## 0.2.78 — Control Panel root routing, responsive Operations and filtered ticket history
+
+### Control Panel route and page recovery
+- Normalize the Control Panel route from its canonical request path, explicitly mapping /control-panel/ to Overview even when an old query variable or cache leaves a stale nested route value.
+- Preserve nested routes under a WordPress subdirectory installation by deriving the Control Panel base path from home_url().
+- Add a dedicated /control-panel/agent-directory/{agent-id}/tickets/ route for the agent's complete retained ticket history.
+- Keep the agent profile focused on operational metrics and currently assigned work; replace the inline history table with a link to the dedicated ticket-history page.
+
+### Dedicated, filterable agent ticket history
+- Render the complete retained HelpCenter and HCK ticket history on its own server-rendered page, separate from the agent profile.
+- Add GET filters for product, status, priority, free-text ticket/customer search and created-date range.
+- Keep all filters when moving between result pages and support normal bookmarkable URLs.
+- Apply filters in the shared history query with prepared SQL, validated filter values and a filtered total count.
+- Preserve manager team scoping and direct links to the native HelpCenter and HCK ticket workspaces.
+
+### Support Operations tablet/mobile recovery
+- Extend the off-canvas navigation and single-column content layout through 1024px, not only phone-sized viewports.
+- Apply the mobile drawer rules to the actual anchor-based navigation items as well as the hamburger button, including the Control Panel link.
+- Synchronize the JavaScript drawer breakpoint with the CSS breakpoint and preserve close, overlay, Escape and focus behaviour.
+- Force the Support Operations content area to use the available viewport width so the desktop sidebar cannot leave the dashboard clipped beside it on phones or tablets.
+- Remove legacy #hc-ai-tab-… fragments immediately in the page head, including old bookmarks whose fragment has additional suffix text.
+
+### Validation
+- Add regression coverage for explicit root-to-Overview normalization, the nested ticket-history route, separate profile/history page rendering, history filters and pagination, Support Operations tablet layout, device-width viewport and legacy-fragment cleanup.
+- Advance the one-time Control Panel rewrite marker to control-panel-shell-3.
+- Keep ordinary GET navigation and filters; no AJAX page navigation is introduced.
 ## 0.2.77 — Control Panel recovery, WordPress users and ticket history
 
 ### Control Panel navigation and presentation
