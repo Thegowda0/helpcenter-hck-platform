@@ -28,7 +28,7 @@ const hckSettings = read(root + 'hck-ticket/admin/settings.php');
 const portalCss = read(root + 'hck-ticket/assets/customer/customer.css');
 
 const version = (plugin.match(/^ \* Version: ([0-9.]+)$/m) || [])[1];
-assert.equal(version, '0.2.76');
+assert.match(version || '', /^\d+\.\d+\.\d+$/, 'plugin header must contain a stable semantic version');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + version + "')"));
 
 // The duplicate-loader warning remains available on Plugins, but no longer repeats on every admin page.

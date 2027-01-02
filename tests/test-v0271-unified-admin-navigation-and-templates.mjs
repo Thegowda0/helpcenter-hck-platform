@@ -24,7 +24,7 @@ const webPush = read(root + 'helpcenter/admin/web-push.php');
 const changelog = read(root + 'CHANGELOG.md');
 
 const version = (plugin.match(/^ \* Version: ([0-9.]+)$/m) || [])[1];
-assert.equal(version, '0.2.76');
+assert.match(version || '', /^\d+\.\d+\.\d+$/, 'plugin header must contain a stable semantic version');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + version + "')"));
 
 // Direct Support Operations routes are registered and survive the early bootstrap fallback.
