@@ -1,6 +1,19 @@
 [
   {
     "date": "2027-01-02",
+    "type": "Fixed",
+    "title": "Control Panel routes, typography and agent ticket history",
+    "summary": "The Control Panel route recovery and standalone typography/icon rendering have been hardened. Users & Roles now lists all WordPress accounts with search and sorting, and agent profiles include a separate paginated history of handled tickets.",
+    "items": [
+      "Refreshed the Control Panel rewrite map and added a request-path fallback for nested workspace routes; Overview now shows an explicit service-load error instead of an empty panel.",
+      "Normalized Control Panel and Support Operations typography, form/table sizing and Font Awesome font rendering so theme CSS cannot override icon glyph fonts.",
+      "Expanded Users & Roles to all WordPress users and roles with GET search, role filtering, sortable columns, pagination and standard WordPress user-profile links.",
+      "Added a separate View all tickets section to each canonical agent profile for HelpCenter and HCK tickets, including resolved and closed records, with direct ticket links and pagination.",
+      "Kept support-role changes protected, retained the Currently assigned work section, and applied manager team scope to ticket history."
+    ]
+  },
+  {
+    "date": "2027-01-02",
     "type": "Added",
     "title": "Product queue governance and previous support account history",
     "summary": "The Control Panel now provides audited product-specific queue controls, live agent status, canonical performance profiles, a read-only history of deleted support accounts, and stronger mobile layouts.",
