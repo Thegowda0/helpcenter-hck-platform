@@ -5,6 +5,7 @@ const read = (path) => fs.readFileSync(new URL('../' + path, import.meta.url), '
 const root = 'helpcenter-hck-platform/';
 const plugin = read(root + 'helpcenter-hck-platform.php');
 const ops = read(root + 'helpcenter/admin/operations-console.php');
+const controlPanel = read(root + 'helpcenter/admin/control-panel.php');
 const agents = read(root + 'helpcenter/admin/operations/agents-manager.php');
 const emailHelp = read(root + 'helpcenter/admin/operations/email-templates-helpcenter.php');
 const emailPage = read(root + 'hck-ticket/admin/operations/email-templates-hck.php');
@@ -23,12 +24,15 @@ const pluginVersionForAudit = (plugin.match(/^\s*\* Version:\s*([0-9.]+)/m) || [
 assert.ok(pluginVersionForAudit, 'plugin header version is present');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + pluginVersionForAudit + "')"), 'runtime version matches the header');
 
-// Support Operations: KPI icon, rounded profile, compact edit-in-place quick replies,
+// Support Operations: KPI icon, compact edit-in-place quick replies,
 // and only one individual HelpCenter capacity editor.
 assert.ok(ops.includes('Unassigned actionable work'));
 assert.ok(ops.includes('data-kpi="unassigned"'));
 assert.ok(ops.includes('fa-solid fa-inbox'));
-assert.ok(ops.includes('.hcops-agent-profile-avatar{') && ops.includes('border-radius:50%'));
+assert.ok(!ops.includes('.hcops-agent-profile-avatar{'),
+  'Support Operations no longer owns duplicate Agent Details profile styling');
+assert.ok(controlPanel.includes('.hcp-agent-avatar{') && controlPanel.includes('border-radius:50%'),
+  'the canonical Control Panel Agent Directory owns the rounded agent profile/avatar styling');
 assert.ok(!ops.includes('data-capacity-input') && !ops.includes('data-capacity-save'));
 assert.ok(ops.includes('Manage this agent’s HelpCenter limit in Support Agents'));
 assert.ok(ops.includes('data-qr-preview') && ops.includes('data-qr-edit') && ops.includes('data-qr-remove'));
