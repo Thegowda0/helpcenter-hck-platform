@@ -242,4 +242,10 @@ assert.match(liveSupport, /public static function claim_queued_ticket\([\s\S]*?h
 assert.match(liveSupport, /HC_Agent_Team_Management::is_queue_excluded\(\$target_id,'helpcenter'\)/,
   'HelpCenter transfer and restore paths cannot reassign work to excluded target agents');
 
+
+assert.match(controlPanel, /render_agent_performance_dashboard\(\$id, home_url\('\/control-panel\/agent-directory\//,
+  'manager/admin agent profiles render the shared date-filtered performance dashboard');
+assert.match(portal, /render_agent_performance_dashboard\(\(int\) \$u->ID, home_url\('\/support-agent\/'\)\)/,
+  'the Agent Desk home renders the same personal performance dashboard for the signed-in agent');
+
 console.log('PASS: Control Panel Agent Directory direct routes, manager scoping, separate workloads, standard POST actions and legacy manager deletion safeguards');
