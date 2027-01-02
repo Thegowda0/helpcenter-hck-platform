@@ -1,5 +1,18 @@
 [
   {
+    "date": "2027-01-02",
+    "type": "Added",
+    "title": "Product queue governance and previous support account history",
+    "summary": "The Control Panel now provides audited product-specific queue controls, live agent status, canonical performance profiles, a read-only history of deleted support accounts, and stronger mobile layouts.",
+    "items": [
+      "Added manager-commented, independently managed HelpCenter and HCK queue participation with workload checks, assignment locking, read-only enforcement and auditable restoration.",
+      "Moved agent profile ownership to the Control Panel and restored recorded availability, response, follow-up, resolution and waiting-time metrics.",
+      "Added a separate Previous Support Accounts archive preserving identity, former manager, last availability/heartbeat, queue states, deleting actor and timestamp.",
+      "Added pre-logout snapshots for plugin-initiated deletions, idempotent history-write retries and realtime directory invalidation.",
+      "Improved Control Panel tablet/mobile layouts and expanded regression coverage for the new workflows."
+    ]
+  },
+  {
     "date": "2026-12-30",
     "type": "Fixed",
     "title": "AI Index Manager schema recovery and plugin documentation access",

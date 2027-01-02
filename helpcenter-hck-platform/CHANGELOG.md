@@ -1,3 +1,29 @@
+## 0.2.76 — Queue governance, account history and responsive Control Panel
+
+### Queue participation and agent safety
+- Complete product-specific queue removal for HelpCenter and HCK. Managers can exclude an agent only after that product's unresolved assigned work is verified at zero; unavailable workload data fails closed.
+- Serialize queue removal with assignment admission locks to prevent races with automatic assignment, claims, transfers, restoration and reopen flows.
+- Keep excluded agents read-only for the selected product: preserve permitted record viewing and downloads while blocking replies, notes, claims, ticket edits, status/priority changes and new uploads/assignments.
+- Preserve independent HelpCenter and HCK queue states, manager comments, actor name/email, timed expiry and per-agent audit history.
+
+### Realtime Agent Directory and canonical profiles
+- Refresh presence, assignment, workload and queue participation from the authenticated staff snapshot and existing Ably invalidations, with bounded fallback reconciliation.
+- Keep individual agent profiles in the Control Panel Agent Directory; remove the duplicate Agent Details panel from Support Operations and link to the canonical profile.
+- Restore operational profile measurements using the existing reporting calculations: availability-session time, response/resolution averages, follow-up counts, resolved throughput, overdue counts and product-specific waiting times.
+- Preserve the assigned-work list for the selected, authorised agent and enforce manager team scope before returning profile metrics.
+
+### Previous Support Accounts
+- Add a separate read-only archive for deleted Support Agent and Support Manager accounts.
+- Capture identity, former role/manager, last availability and heartbeat, product queue states, deleting actor name/email and deletion time before WordPress removes the user.
+- Preserve pre-logout availability for plugin-initiated single, bulk and manager deletion paths; save the archive only after deletion is confirmed.
+- Retry temporary archive write failures idempotently and emit a realtime directory invalidation when the history row is stored.
+- Show administrators all history and restrict managers to former agents from their own team. Older deletions before the archive existed cannot be reconstructed.
+
+### Control Panel responsiveness and validation
+- Improve tablet and mobile shell, search/header, forms, settings, directory filters and history layouts while keeping wide tables inside their own scroll containers.
+- Add regression coverage for queue exclusion, account deletion order, historical account visibility, manager scoping, responsive layouts and profile ownership.
+- Validate PHP and JavaScript syntax/regressions, Cloudflare live-data/tombstone behavior, Worker configuration, runtime upload exclusion, ZIP integrity and documentation generation in CI.
+
 ## 0.2.75 — Control Panel, staff security and HCK data integrity
 
 ### Control Panel and support operations
