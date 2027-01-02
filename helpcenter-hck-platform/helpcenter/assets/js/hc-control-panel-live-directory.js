@@ -273,7 +273,7 @@
             channelType: 'support',
             recoveryScope: 'control-panel-agent-directory'
         }, function (_event, eventName) {
-            if (/^agent\.(presence|queue|assignment|workload)$/.test(String(eventName || ''))) scheduleRefresh();
+            if (/^agent\.(presence|queue|assignment|workload|profile)$/.test(String(eventName || ''))) scheduleRefresh();
         }, function (state) {
             if (generation !== realtimeGeneration) return;
             realtimeConnected = state === 'connected';

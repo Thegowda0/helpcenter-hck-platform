@@ -4472,6 +4472,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         $mail_sent = wp_mail($email, $subject, $body);
 
+        if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.profile', array('agent_id' => absint($id)));
         return array(
             'id' => absint($id),
             'login' => $login,
@@ -5354,6 +5355,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $map[(string) $id] = $cap;
                 HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
             }
+            if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $id, 'product' => 'helpcenter'));
             return array('message' => 'HelpCenter individual capacity override saved.');
         }
 
@@ -5362,6 +5364,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 || !hck_clear_agent_helpcenter_capacity_override($id)) {
                 return new WP_Error('helpcenter_capacity_reset_failed', 'The HelpCenter individual override could not be cleared.');
             }
+            if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $id, 'product' => 'helpcenter'));
             return array('message' => 'HelpCenter capacity now inherits the manager/team default or global default.');
         }
 
@@ -5373,6 +5376,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if (!hck_sync_agent_ticket_capacity($id, $cap)) {
                 return new WP_Error('hck_capacity_failed', 'HCK Ticket capacity could not be saved.');
             }
+            if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $id, 'product' => 'hck'));
             return array('message' => 'HCK Ticket individual capacity override saved.');
         }
 
@@ -5381,6 +5385,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 || !hck_clear_agent_ticket_capacity_override($id)) {
                 return new WP_Error('hck_capacity_reset_failed', 'The HCK Ticket individual override could not be cleared.');
             }
+            if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $id, 'product' => 'hck'));
             return array('message' => 'HCK Ticket capacity now inherits the manager/team default or global default.');
         }
 
@@ -5392,6 +5397,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'This ticket was returned to the support queue by an administrator.'
             );
             if (is_wp_error($released)) return $released;
+            if (class_exists('HC_Realtime')) {
+                HC_Realtime::publish_agent_event($id, 'agent.presence', array('available' => false, 'forced_logout' => true));
+                HC_Realtime::publish_staff_event('agent.workload', array('agent_id' => $id));
+            }
             return array('message' => 'Agent logged out and assigned work returned to its product queues.');
         }
 
@@ -5411,6 +5420,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if ($email_owner && (int) $email_owner !== $id) return new WP_Error('agent_email_in_use', 'That email address belongs to another WordPress user.');
             $result = wp_update_user(array('ID' => $id, 'display_name' => $name, 'user_email' => $email));
             if (is_wp_error($result)) return $result;
+            if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.profile', array('agent_id' => $id));
             return array('message' => 'Support account identity details updated.');
         }
 
@@ -5623,6 +5633,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             array($agent_id)
         ));
         HC_Core::update_setting('hc_ai_support_agent_ids', implode(',', $configured));
+        if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.profile', array('agent_id' => $agent_id));
         return true;
     }
 
@@ -5709,6 +5720,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $deleted_ids
             ));
             HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',$configured));
+            if (class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.profile');
         }
 
         if($errors) wp_send_json_error(array(

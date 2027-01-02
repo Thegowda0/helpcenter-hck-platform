@@ -467,7 +467,7 @@ class HC_Realtime {
      */
     public static function publish_staff_event($event, $payload = array()) {
         $event = sanitize_key((string) $event);
-        $allowed = array('agent.announcement', 'agent.presence', 'agent.queue', 'agent.assignment', 'agent.workload');
+        $allowed = array('agent.announcement', 'agent.presence', 'agent.queue', 'agent.assignment', 'agent.workload', 'agent.profile');
         if (!in_array($event, $allowed, true)) return false;
 
         // The staff channel carries invalidation metadata only. Never forward

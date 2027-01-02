@@ -53,8 +53,12 @@ assert.match(controlPanel, /check_admin_referer\(\$nonce_action\)/,
   'all write handlers must verify their WordPress nonce');
 assert.match(controlPanel, /current_user_can\('manage_options'\)/,
   'write handlers must require a WordPress administrator');
-assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
-  'new Control Panel account and role workflows must not use AJAX');
+assert.doesNotMatch(controlPanel, /admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
+  'Control Panel account and role workflows must not make browser-side AJAX requests');
+assert.match(controlPanel, /wp_ajax_hc_cp_agent_snapshot/,
+  'the only AJAX handler added to Control Panel is the read-only live directory snapshot');
+assert.doesNotMatch(controlPanel, /wp_ajax_hc_cp_(?:create|delete|change|assign|settings|role)/i,
+  'account creation, deletion, role changes and settings mutations remain on nonce-protected POST routes');
 assert.match(controlPanel, /wp_new_user_notification\(\$user_id, null, 'user'\)/,
   'new managers must receive WordPress account setup email');
 assert.match(controlPanel, /HC_Agent_Team_Management::change_support_role/,
