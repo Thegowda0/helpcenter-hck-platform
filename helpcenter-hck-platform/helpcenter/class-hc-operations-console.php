@@ -750,6 +750,13 @@ final class HC_Operations_Console {
         }
 
         $is_self = $agent_id === $viewer_id;
+        $target_has_support_access = in_array('hc_support_agent', (array) $agent_user->roles, true)
+            || (class_exists('HC_Agent_Portal') && HC_Agent_Portal::user_has_helpcenter_access($agent_id, false))
+            || (function_exists('hck_user_is_agent') && hck_user_is_agent($agent_id));
+        if (!$target_has_support_access) {
+            echo '<div class="hcp-notice hcp-notice-error">The selected account is not an enabled support agent.</div>';
+            return;
+        }
         if (!$is_admin && !$is_self) {
             if (!$is_manager || !class_exists('HC_Agent_Team_Management')) {
                 echo '<div class="hcp-notice hcp-notice-error">You can only view your own performance.</div>';
@@ -875,16 +882,20 @@ final class HC_Operations_Console {
                     if (isset($days[$key])) $days[$key]['handled']['helpcenter'] = max(0, (int) $row['total']);
                 }
             }
-            $metrics['handled']['helpcenter'] = (int) $wpdb->get_var($wpdb->prepare(
+            $wpdb->last_error = '';
+            $handled_hc_count = $wpdb->get_var($wpdb->prepare(
                 "SELECT COUNT(DISTINCT ticket_id) FROM {$hc_messages}
                  WHERE sender_user_id=%d AND sender_type='agent' AND created_at>=%s AND created_at<%s",
                 $args
             ));
-            $metrics['resolved']['helpcenter'] = (int) $wpdb->get_var($wpdb->prepare(
+            $metrics['handled']['helpcenter'] = empty($wpdb->last_error) && $handled_hc_count !== null ? (int) $handled_hc_count : null;
+            $wpdb->last_error = '';
+            $resolved_hc_count = $wpdb->get_var($wpdb->prepare(
                 "SELECT COUNT(DISTINCT id) FROM {$hc_table}
                  WHERE closed_by_agent_id=%d AND status='closed' AND closed_at>=%s AND closed_at<%s",
                 $args
             ));
+            $metrics['resolved']['helpcenter'] = empty($wpdb->last_error) && $resolved_hc_count !== null ? (int) $resolved_hc_count : null;
             $rows = $wpdb->get_results($wpdb->prepare(
                 "SELECT DATE(closed_at) AS bucket,COUNT(DISTINCT id) AS total
                  FROM {$hc_table}
@@ -947,16 +958,17 @@ final class HC_Operations_Console {
         }
 
         if (self::table_exists($hck_table)) {
-            $owner_sql = 'COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))';
+            $owner_sql = 'COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0))';
             $hck_owner_args = array($agent_id, $start_at, $end_at);
             if (self::table_exists($hck_messages)) {
                 $wpdb->last_error = '';
                 $rows = $wpdb->get_results($wpdb->prepare(
-                    "SELECT DATE(created_at) AS bucket,COUNT(DISTINCT ticket_id) AS total
-                     FROM {$hck_messages}
-                     WHERE user_id=%d AND is_admin=1 AND is_internal=0 AND is_system=0
-                       AND created_at>=%s AND created_at<%s
-                     GROUP BY DATE(created_at)",
+                    "SELECT DATE(m.created_at) AS bucket,COUNT(DISTINCT m.ticket_id) AS total
+                     FROM {$hck_messages} m INNER JOIN {$hck_table} t ON t.id=m.ticket_id
+                     WHERE m.user_id=%d AND m.is_admin=1 AND m.is_internal=0 AND m.is_system=0
+                       AND m.created_at>=%s AND m.created_at<%s
+                       AND (t.merged_into IS NULL OR t.merged_into=0)
+                     GROUP BY DATE(m.created_at)",
                     $hck_owner_args
                 ), ARRAY_A);
                 if (empty($wpdb->last_error) && is_array($rows)) {
@@ -966,7 +978,8 @@ final class HC_Operations_Console {
                         if (isset($days[$key])) $days[$key]['handled']['hck'] = max(0, (int) $row['total']);
                     }
                 }
-                $metrics['handled']['hck'] = (int) $wpdb->get_var($wpdb->prepare(
+                $wpdb->last_error = '';
+                $handled_hck_count = $wpdb->get_var($wpdb->prepare(
                     "SELECT COUNT(DISTINCT m.ticket_id) FROM {$hck_messages} m
                      INNER JOIN {$hck_table} t ON t.id=m.ticket_id
                      WHERE m.user_id=%d AND m.is_admin=1 AND m.is_internal=0 AND m.is_system=0
@@ -974,6 +987,7 @@ final class HC_Operations_Console {
                        AND (t.merged_into IS NULL OR t.merged_into=0)",
                     $hck_owner_args
                 ));
+                $metrics['handled']['hck'] = empty($wpdb->last_error) && $handled_hck_count !== null ? (int) $handled_hck_count : null;
 
                 $hck_response = $wpdb->get_var($wpdb->prepare(
                     "SELECT AVG(TIMESTAMPDIFF(SECOND,t.created_at,first_reply.first_reply_at))/60
@@ -1123,8 +1137,19 @@ final class HC_Operations_Console {
             if (!is_numeric($values['helpcenter'] ?? null) || !is_numeric($values['hck'] ?? null)) return '—';
             return number_format_i18n((int) $values['helpcenter'] + (int) $values['hck']);
         };
+        $product_metric = static function($value) {
+            return is_numeric($value) ? number_format_i18n((int) $value) : '—';
+        };
+        $time_bar_width = static function($value, $maximum) {
+            return is_numeric($value) && $maximum > 0 ? max(2, min(100, (int) round(((float) $value / $maximum) * 100))) : 0;
+        };
         $max_handled = 0;
         $max_resolved = 0;
+        $max_response = max((float) ($metrics['avg_response']['helpcenter'] ?? 0), (float) ($metrics['avg_response']['hck'] ?? 0));
+        $max_resolution_time = max((float) ($metrics['avg_resolution']['helpcenter'] ?? 0), (float) ($metrics['avg_resolution']['hck'] ?? 0));
+        $current_assignments_total = is_numeric($metrics['current']['helpcenter']) && is_numeric($metrics['current']['hck'])
+            ? (int) $metrics['current']['helpcenter'] + (int) $metrics['current']['hck']
+            : null;
         foreach ($days as $counts) {
             $max_handled = max($max_handled, (int) $counts['handled']['helpcenter'], (int) $counts['handled']['hck']);
             $max_resolved = max($max_resolved, (int) $counts['resolved']['helpcenter'], (int) $counts['resolved']['hck']);
@@ -1211,6 +1236,7 @@ final class HC_Operations_Console {
                 <article class="hc-ap-kpi"><span>Tickets resolved · selected period</span><strong><?php echo $sum_metric($metrics['resolved']); ?></strong><small>HC <?php echo number_format_i18n($metrics['resolved']['helpcenter']); ?> · HCK <?php echo number_format_i18n($metrics['resolved']['hck']); ?></small></article>
                 <article class="hc-ap-kpi"><span>Follow-up tickets</span><strong><?php echo $metrics['followups'] === null ? '—' : number_format_i18n($metrics['followups']); ?></strong><small>Linked HCK follow-ups created in period, grouped by current owner</small></article>
                 <article class="hc-ap-kpi"><span>Overdue tickets · HCK</span><strong><?php echo $metrics['overdue_hck'] === null ? '—' : number_format_i18n($metrics['overdue_hck']); ?></strong><small>Current open tickets with a breached first response or resolution target</small></article>
+                <article class="hc-ap-kpi"><span>Current assignments</span><strong><?php echo $current_assignments_total === null ? '—' : number_format_i18n($current_assignments_total); ?></strong><small>HC <?php echo $product_metric($metrics['current']['helpcenter']); ?> · HCK <?php echo $product_metric($metrics['current']['hck']); ?></small></article>
             </div>
             <div class="hc-ap-charts">
                 <?php foreach (array('handled' => array('Tickets handled','Distinct tickets with a public reply by this agent'), 'resolved' => array('Tickets resolved','HC close timestamps and HCK status-change audit events')) as $metric_key => $meta): 
@@ -1240,11 +1266,15 @@ final class HC_Operations_Console {
             <div class="hc-ap-time-grid">
                 <section class="hc-ap-time-card"><h3>Average first response</h3>
                     <div class="hc-ap-time-row"><span>HelpCenter</span><strong><?php echo esc_html($format_minutes($metrics['avg_response']['helpcenter'])); ?></strong></div>
+                    <div class="hc-ap-time-track"><i style="width:<?php echo $time_bar_width($metrics['avg_response']['helpcenter'], $max_response); ?>%"></i></div>
                     <div class="hc-ap-time-row"><span>HCK</span><strong><?php echo esc_html($format_minutes($metrics['avg_response']['hck'])); ?></strong></div>
+                    <div class="hc-ap-time-track"><i style="width:<?php echo $time_bar_width($metrics['avg_response']['hck'], $max_response); ?>%"></i></div>
                 </section>
                 <section class="hc-ap-time-card"><h3>Average resolution time</h3>
                     <div class="hc-ap-time-row"><span>HelpCenter</span><strong><?php echo esc_html($format_minutes($metrics['avg_resolution']['helpcenter'])); ?></strong></div>
+                    <div class="hc-ap-time-track"><i style="width:<?php echo $time_bar_width($metrics['avg_resolution']['helpcenter'], $max_resolution_time); ?>%"></i></div>
                     <div class="hc-ap-time-row"><span>HCK</span><strong><?php echo esc_html($format_minutes($metrics['avg_resolution']['hck'])); ?></strong></div>
+                    <div class="hc-ap-time-track"><i style="width:<?php echo $time_bar_width($metrics['avg_resolution']['hck'], $max_resolution_time); ?>%"></i></div>
                 </section>
             </div>
             <div class="hc-ap-workload">
