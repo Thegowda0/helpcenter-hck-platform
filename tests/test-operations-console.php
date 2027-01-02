@@ -705,7 +705,7 @@ hc_ops_check(
     strpos($ops, "array('today', 'week', 'month', 'day', 'custom')") !== false
     && strpos($ops, 'ap_start_date') !== false
     && strpos($ops, 'ap_end_date') !== false
-    && strpos($ops, 'custom_start->diff($parsed_end)->days <= 365') !== false,
+    && strpos($ops, '$parsed_start->diff($parsed_end)->days <= 365') !== false,
     'Agent Overview provides today, this week, this month, single-day and bounded custom date filters'
 );
 hc_ops_check(
@@ -731,7 +731,7 @@ hc_ops_check(
 );
 hc_ops_check(
     strpos($portal, 'render_agent_performance_dashboard((int) $u->ID, home_url(\'/support-agent/\'))') !== false
-    && strpos($ops, 'render_agent_performance_dashboard($agent_id, $base_url =') !== false,
+    && strpos($ops, 'render_agent_performance_dashboard($agent_id = 0, $base_url =') !== false,
     'the same reporting renderer is integrated into the personal Agent Desk and selected-agent profile'
 );
 hc_ops_check(
