@@ -1,3 +1,36 @@
+## 0.2.75 — Control Panel, staff security and HCK data integrity
+
+### Control Panel and support operations
+- Add the server-rendered `/control-panel/` workspace with direct routes for Overview, Create Account, Agent Directory, Teams & Management, Announcements, Bug Reports, Users & Roles and Settings.
+- Provide ordinary GET navigation and nonce-protected POST mutations rather than AJAX navigation or AJAX data actions. Remove the obsolete `#hc-ai-tab-knowledge` fragment from Support Agent URLs.
+- Add agent and manager account workflows using the existing WordPress identities and support roles. Agent creation requires a manager assignment; login identifiers and secure account setup are generated automatically.
+- Add the Agent Directory, individual profiles, manager relationships, team transfers, role transitions, manager safeguards, product queue participation and administrator-only account-security actions.
+- Connect team performance, workload, announcement, bug-report and Overview pages to the existing staff, team, queue, communication and report records. Apply manager/team scoping before result limits and at write time.
+- Connect all seven Settings pages with validated, transactional, read-after-write-verified updates. Preserve the existing separate HelpCenter and HCK settings stores and independent product capacity rules.
+
+### Staff lifecycle and permissions
+- Harden manager creation, assignment, promotion, demotion, deletion and external WordPress role transitions with row locks, checked transactions, audit records and safe direct-report reassignment.
+- Prevent manager deletion and agent assignment races, prevent duplicate cleanup callbacks and avoid nested transaction cleanup.
+- Apply exact audience and ownership checks to manager communications and bug-report actions; surface database failures instead of silently presenting incomplete lists.
+- Preserve existing ticket ownership, conversation ownership, staff identities, queues and operational records.
+
+### HCK guest access and credential security
+- Make guest OTP claims single-use and transactionally coupled to ticket ownership, guest sessions and audit records.
+- Revoke stale guest sessions and sibling OTP links when an account claims a ticket. Bind guest credentials to the current ticket ownership and customer email.
+- Permanently invalidate stale tokens when a ticket is merged, becomes account-owned, disappears or changes email; revalidate cached chat links before reuse.
+- Add bounded daily cleanup of expired guest sessions and OTP records, with indexed expiry fields and continuation scheduling. Preserve merged-ticket read-only history and customer records.
+
+### Attachments and Cloudflare consistency
+- Commit HCK attachment deletion and Cloudflare tombstone enqueue atomically, with rollback and retry-safe cleanup.
+- Defer physical upload cleanup until the owning database transaction has rolled back, preserving previously staged uploads.
+- Require durable Cloudflare outbox enqueue for attachment linking when live mirroring is enabled; failed enqueue aborts the parent ticket/reply transaction.
+- Include HelpCenter-to-HCK conversion snapshots, copied messages, attachments, conversion notice and outbox events in the conversion transaction. Verify expected outbox records after ambiguous commits.
+- Keep MySQL-only installations working without requiring Cloudflare mirror events.
+
+### Validation
+- Extend the plugin regression suite for Control Panel routes, account and manager lifecycle, permissions, communications, guest credential rotation/cleanup, attachment rollback, tombstones, outbox enqueue and conversion integrity.
+- The exact release-candidate source passed the PHP syntax and regression suite, JavaScript syntax and regression suite, Cloudflare live-data/tombstone tests, Worker configuration, source-tree checks and plugin ZIP packaging in CI.
+
 ## 0.2.74 — Integrated Support Agent teams and queue participation
 
 - Add mandatory manager assignment when creating a support agent; support-manager accounts continue to use the existing account-type flow without a manager assignment.

@@ -7,6 +7,7 @@ $root = __DIR__ . '/../helpcenter-hck-platform/';
 $files = array(
     'bootstrap' => $root . 'helpcenter/helpcenter.php',
     'portal' => $root . 'helpcenter/class-hc-agent-portal.php',
+    'control_panel' => $root . 'helpcenter/class-hc-control-panel.php',
     'announcements' => $root . 'helpcenter/class-hc-agent-announcements.php',
     'notifications' => $root . 'helpcenter/class-hc-agent-notifications.php',
     'bug_reports' => $root . 'helpcenter/class-hc-agent-bug-reports.php',
@@ -66,6 +67,103 @@ hc_suite_check(
 );
 
 hc_suite_check(
+    strpos($source['announcements'], "const VERSION = '1.0.1'") !== false
+    && strpos($source['announcements'], 'request_key varchar(64) NULL DEFAULT NULL') !== false
+    && strpos($source['announcements'], 'UNIQUE KEY request_key (request_key)') !== false
+    && strpos($source['announcements'], "SHOW COLUMNS FROM {\$tables['announcements']} LIKE %s") !== false
+    && strpos($source['announcements'], "SHOW INDEX FROM {\$tables['announcements']} WHERE Key_name = %s") !== false,
+    'announcement idempotency schema is upgraded and its unique request-key column/index are verified before version advancement'
+);
+
+$admin_action_start = strpos($source['announcements'], 'public static function admin_action()');
+$admin_action_end = $admin_action_start === false ? false : strpos($source['announcements'], 'public static function agent_feed()', $admin_action_start);
+$admin_action_source = ($admin_action_start !== false && $admin_action_end !== false)
+    ? substr($source['announcements'], $admin_action_start, $admin_action_end - $admin_action_start)
+    : '';
+hc_suite_check(
+    $admin_action_source !== ''
+    && strpos($admin_action_source, "preg_match('/^[a-f0-9]{32}$/D', \$request_key)") !== false
+    && strpos($admin_action_source, "'request_key' => \$request_key") !== false
+    && strpos($admin_action_source, 'WHERE request_key=%s LIMIT 1') !== false
+    && strpos($admin_action_source, '(int) $existing->created_by === $creator_id') !== false
+    && strpos($admin_action_source, "'duplicate' => true") !== false,
+    'announcement create retries return the original matching announcement and reject a reused key with different content'
+);
+hc_suite_check(
+    strpos($admin_action_source, "array('id' => \$id, 'status' => 'published')") !== false
+    && strpos($admin_action_source, 'already_archived') !== false
+    && strpos($admin_action_source, 'Announcement not found.') !== false
+    && strpos($admin_action_source, "'audience' => 'archived'") !== false,
+    'announcement archives are conditional, idempotent under concurrent retries and distinguish missing IDs'
+);
+hc_suite_check(
+    strpos($admin_action_source, 'Admin announcement list query failed') !== false
+    && strpos($admin_action_source, 'Announcements could not be loaded. Please refresh and try again.') !== false,
+    'admin announcement history reports database failures instead of a successful empty result'
+);
+hc_suite_check(
+    strpos($source['announcements'], 'ON DUPLICATE KEY UPDATE read_at=read_at') !== false
+    && strpos($source['announcements'], '$wpdb->replace($tables[\'reads\']') === false
+    && strpos($source['announcements'], 'Read receipt could not be saved') !== false,
+    'read receipts are inserted once, preserve the first read timestamp and surface persistence failures'
+);
+hc_suite_check(
+    strpos($source['announcements'], 'function newRequestKey()') !== false
+    && strpos($source['announcements'], 'form.dataset.requestKey||(form.dataset.requestKey=newRequestKey())') !== false
+    && strpos($source['announcements'], 'request_key:requestKey') !== false
+    && strpos($source['announcements'], 'delete form.dataset.requestKey;form.reset()') !== false
+    && strpos($source['announcements'], 'if(submit.disabled)return') !== false,
+    'admin announcement form reuses one request key across retries and creates a fresh key only after success'
+);
+
+$cleanup_start = strpos($source['announcements'], 'public static function cleanup_deleted_agent_account(');
+$cleanup_end = $cleanup_start === false ? false : strpos($source['announcements'], 'public static function install()', $cleanup_start);
+$cleanup_source = ($cleanup_start !== false && $cleanup_end !== false)
+    ? substr($source['announcements'], $cleanup_start, $cleanup_end - $cleanup_start)
+    : '';
+hc_suite_check(
+    $cleanup_source !== ''
+    && strpos($cleanup_source, 'FIND_IN_SET(') !== false
+    && strpos($cleanup_source, "COALESCE(recipient_ids, '')") !== false
+    && strpos($cleanup_source, "REPLACE(recipient_ids, ';', ',')") === false
+    && strpos($cleanup_source, "CHAR(9), ','") !== false
+    && strpos($cleanup_source, "CHAR(10), ','") !== false
+    && strpos($cleanup_source, "CHAR(11), ','") !== false
+    && strpos($cleanup_source, "CHAR(12), ','") !== false
+    && strpos($cleanup_source, "CHAR(13), ','") !== false
+    && strpos($cleanup_source, "recipient_ids LIKE") === false
+    && strpos($cleanup_source, "'%'.\$user_id.'%'") === false,
+    'deleted-agent cleanup finds exact recipient IDs in SQL across legacy delimiters, without substring LIKE matches'
+);
+hc_suite_check(
+    strpos($cleanup_source, 'if (!in_array($user_id,$ids,true)) continue;') !== false
+    && strpos($cleanup_source, '$clean=implode(\',\',$remaining)') !== false
+    && strpos($cleanup_source, 'if (!empty($wpdb->last_error) || (string)$verified!==$clean)') !== false,
+    'deleted-agent cleanup retains exact PHP verification, removes only the deleted ID and verifies persisted recipients'
+);
+
+$feed_start = strpos($source['announcements'], 'public static function agent_feed()');
+$feed_end = $feed_start === false ? false : strpos($source['announcements'], 'public static function mark_read()', $feed_start);
+$feed_source = ($feed_start !== false && $feed_end !== false)
+    ? substr($source['announcements'], $feed_start, $feed_end - $feed_start)
+    : '';
+hc_suite_check(
+    $feed_source !== ''
+    && strpos($feed_source, "a.audience = 'all'") !== false
+    && strpos($feed_source, 'FIND_IN_SET(') !== false
+    && strpos($feed_source, "COALESCE(a.recipient_ids, '')") !== false
+    && strpos($feed_source, '$uid, $now, $uid') !== false
+    && strpos($feed_source, 'ORDER BY a.published_at DESC, a.id DESC LIMIT 40') !== false
+    && strpos($feed_source, 'self::visible_to($row, $uid)') === false,
+    'agent feed applies complete recipient visibility in SQL before the newest-40 limit'
+);
+hc_suite_check(
+    strpos($feed_source, '$rows === null || !empty($wpdb->last_error)') !== false
+    && strpos($feed_source, 'wp_send_json_error(array(\'message\' => \'Announcements could not be loaded.') !== false,
+    'agent announcement feed reports database query failures instead of returning a false empty feed'
+);
+
+hc_suite_check(
     strpos($source['announcements'], 'publish_staff_event') !== false
     && strpos($source['realtime'], "self::publish_channel('hc-support-staff', \$event, \$payload, true)") !== false
     && strpos($source['portal'], "dispatchEvent(new CustomEvent('hc-agent-announcement-event'") !== false
@@ -83,7 +181,7 @@ hc_suite_check(
 );
 
 hc_suite_check(
-    strpos($source['portal'], "\$account_type==='manager'?'hc_support_manager':'hc_support_agent'") !== false
+    strpos($source['control_panel'], "'role' => 'hc_support_manager'") !== false
     && strpos($source['portal'], "'role__in'=>array('hc_support_agent','hc_support_manager')") !== false
     && strpos($source['agents_ui'], 'Manager agents') !== false
     && strpos($source['agents_ui'], 'value="manager">Support manager') !== false,

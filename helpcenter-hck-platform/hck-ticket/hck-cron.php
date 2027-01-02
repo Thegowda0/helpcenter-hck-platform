@@ -6,12 +6,60 @@
  *   - "Send reminder after (days)": emails the customer when staff replied and nothing came back.
  *   - "Auto-close inactive tickets" / "Auto-close after (days)": closes tickets waiting on the
  *     customer, and resolved tickets nobody rated or reopened.
- * Also removes uploads that were never attached to a message (older than 24 hours).
+ * Also removes expired guest access credentials and uploads that were never attached to a message.
  */
 
 if (!defined('ABSPATH')) exit;
 
 add_action('hck_daily_maintenance', 'hck_run_maintenance');
+
+/**
+ * Delete expired anonymous ticket credentials in bounded batches.
+ *
+ * This never removes ticket, message or audit history. Merged-ticket guest
+ * sessions remain available for read-only history until their own expiry.
+ */
+function hck_cleanup_expired_guest_credentials_batch($limit = 500) {
+    global $wpdb;
+    $limit = max(1, min(1000, absint($limit)));
+    $now = current_time('mysql');
+    $tables = array(
+        'guest sessions' => $wpdb->prefix . 'hck_guest_sessions',
+        'guest access tokens' => $wpdb->prefix . 'hck_guest_access_tokens',
+    );
+    $result = array('deleted' => 0, 'remaining' => false, 'failed' => false);
+
+    foreach ($tables as $label => $table) {
+        $wpdb->last_error = '';
+        $deleted = $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$table} WHERE expires_at <= %s ORDER BY expires_at ASC LIMIT %d",
+            $now,
+            $limit
+        ));
+        if ($deleted === false || !empty($wpdb->last_error)) {
+            error_log('[HCK Maintenance] Expired ' . $label . ' cleanup failed: ' . $wpdb->last_error);
+            $result['failed'] = true;
+            continue;
+        }
+
+        $result['deleted'] += (int) $deleted;
+        if ((int) $deleted >= $limit) $result['remaining'] = true;
+    }
+
+    return $result;
+}
+
+function hck_run_expired_guest_credential_cleanup_batch() {
+    $result = hck_cleanup_expired_guest_credentials_batch(500);
+    if (!empty($result['failed'])) return;
+
+    // Continue large backlogs without making the daily maintenance request heavy.
+    if (!empty($result['remaining']) && !wp_next_scheduled('hck_expired_guest_credential_cleanup_batch')) {
+        wp_schedule_single_event(time() + 60, 'hck_expired_guest_credential_cleanup_batch');
+    }
+}
+add_action('hck_expired_guest_credential_cleanup_batch', 'hck_run_expired_guest_credential_cleanup_batch');
+
 function hck_dispatch_unassigned_tickets_cron() {
     if (function_exists('hck_dispatch_unassigned_tickets')) {
         hck_dispatch_unassigned_tickets(20, 'minute_cron');
@@ -41,6 +89,7 @@ function hck_schedule_cron() {
 function hck_unschedule_cron() {
     wp_clear_scheduled_hook('hck_daily_maintenance');
     wp_clear_scheduled_hook('hck_auto_assign_unassigned_tickets');
+    wp_clear_scheduled_hook('hck_expired_guest_credential_cleanup_batch');
 }
 // Scheduled jobs are cleared only when the support plugin itself is deactivated.
 
@@ -238,6 +287,11 @@ function hck_run_maintenance() {
         }
 
     }
+
+    // Expired guest credentials (bounded batch).
+    // Sessions and OTP links stop authorizing access at expiry; this removes
+    // their dead bearer-credential rows without touching ticket history.
+    hck_run_expired_guest_credential_cleanup_batch();
 
         // ---- 3. Orphan uploads (never attached to a message) ----
     // Use the same lease-protected cleanup path as the administrator action.

@@ -62,7 +62,7 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     if ($source_id === $target_id) return new WP_Error('same_ticket', 'Choose two different tickets.');
     if (!empty($source->merged_into) || !empty($target->merged_into)) return new WP_Error('already_merged', 'A merged ticket cannot be used in another merge.');
     if (!hck_phase2_customer_matches($source, $target)) return new WP_Error('customer_mismatch', 'Tickets can only be merged when they belong to the same customer.');
-    if ((int)$source->user_id === 0 && empty($source->customer_email)) return new WP_Error('unverified_guest', 'Guest tickets need a matching customer email before they can be merged.');
+    if (hck_get_ticket_user_id($source) <= 0 && empty($source->customer_email)) return new WP_Error('unverified_guest', 'Guest tickets need a matching customer email before they can be merged.');
     $t = $wpdb->prefix;
     $hc_links=$t.'hck_hc_links';
     $wpdb->last_error = '';
@@ -72,15 +72,36 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
         $linked=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hc_links} WHERE hck_ticket_id IN (%d,%d)",$source_id,$target_id));
         if ($linked) return new WP_Error('helpcenter_linked', 'At least one ticket is directly linked to a HelpCenter conversation. Merge is blocked to protect the existing HelpCenter-to-ticket mapping.');
     }
+    $guest_tokens_table=$t.'hck_guest_access_tokens';
+    $wpdb->last_error = '';
+    $guest_tokens_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($guest_tokens_table)));
+    if (!empty($wpdb->last_error)) return new WP_Error('guest_access_token_storage_check_failed','Guest access tokens could not be checked. No merge was started.');
+    $has_guest_tokens_table=($guest_tokens_exists===$guest_tokens_table);
     $pending_reopen=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t}hck_ticket_reopen_requests WHERE ticket_id IN (%d,%d) AND status='pending'",$source_id,$target_id));
     if ($pending_reopen) return new WP_Error('pending_reopen','A ticket with a pending reopen request cannot be merged. Review the reopen request first.');
     $merge_transaction_tables = array($t.'hck_tickets',$t.'hck_ticket_messages',$t.'hck_ticket_attachments',$t.'hck_ticket_logs',$t.'hck_ticket_reopen_requests');
+    if ($has_guest_tokens_table) $merge_transaction_tables[]=$guest_tokens_table;
     $merge_transaction_tables = hck_notification_transaction_tables($merge_transaction_tables, hck_get_ticket_user_id($target) <= 0);
     if ($merge_transaction_tables === false || !function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($merge_transaction_tables)) {
-        return new WP_Error('transaction_storage_unavailable','Ticket merge is unavailable because ticket, transcript, attachment, reopen or audit storage is not transaction-ready. No changes were made.');
+        return new WP_Error('transaction_storage_unavailable','Ticket merge is unavailable because ticket, transcript, attachment, guest-token, reopen or audit storage is not transaction-ready. No changes were made.');
     }
     $wpdb->last_error = '';
     if ($wpdb->query('START TRANSACTION') === false) return new WP_Error('transaction_start_failed', 'The database could not start a safe merge transaction. No ticket changes were made. Please retry.');
+    // Guest-link claims lock token first and ticket second. Use the same lock
+    // order here so a merge and a claim cannot leave a source token usable.
+    $source_guest_token_ids=array();
+    if ($has_guest_tokens_table) {
+        $wpdb->last_error = '';
+        $source_guest_token_ids=$wpdb->get_col($wpdb->prepare(
+            "SELECT id FROM {$guest_tokens_table} WHERE ticket_id=%d AND used_at IS NULL ORDER BY id FOR UPDATE",
+            $source_id
+        ));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('guest_access_token_lock_failed','Guest access links could not be locked safely. No merge was committed.');
+        }
+        $source_guest_token_ids=array_values(array_unique(array_filter(array_map('absint',(array)$source_guest_token_ids))));
+    }
     $locked = $wpdb->get_results($wpdb->prepare("SELECT id,merged_into,user_id,customer_id,customer_email FROM {$t}hck_tickets WHERE id IN (%d,%d) ORDER BY id FOR UPDATE", $source_id, $target_id));
     if (!empty($wpdb->last_error)) { $wpdb->query('ROLLBACK'); return new WP_Error('ticket_lock_failed', 'The tickets could not be locked for a safe merge. No changes were committed.'); }
     if (count((array)$locked) !== 2) { $wpdb->query('ROLLBACK'); return new WP_Error('lock_failed', 'Could not lock both tickets for a safe merge.'); }
@@ -118,6 +139,16 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
         if ($wpdb->insert($t.'hck_ticket_logs', $log) === false) { $wpdb->query('ROLLBACK'); return new WP_Error('copy_log', 'Could not preserve ticket history. No merge was applied.'); }
     }
     $now = current_time('mysql');
+    if ($source_guest_token_ids) {
+        $revoked_tokens=$wpdb->query($wpdb->prepare(
+            "UPDATE {$guest_tokens_table} SET used_at=%s WHERE ticket_id=%d AND used_at IS NULL",
+            $now,$source_id
+        ));
+        if ($revoked_tokens!==count($source_guest_token_ids)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('guest_access_token_revoke_failed','Unused guest links for the source ticket could not be revoked. No merge was committed.');
+        }
+    }
     $system_insert=$wpdb->insert($t.'hck_ticket_messages', array('ticket_id'=>$target_id,'user_id'=>$actor_id,'message'=>'Ticket history merged from '.hck_get_ticket_number($source).'. Original ticket remains available as a read-only record.','is_admin'=>1,'is_system'=>1,'created_at'=>$now));
     if (!$system_insert) { $wpdb->query('ROLLBACK'); return new WP_Error('system_message', 'Could not add the merge audit message. No merge was committed.'); }
     $merge_system_message_id = (int) $wpdb->insert_id;
@@ -152,7 +183,19 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
         $wpdb->last_error = '';
         $persisted_target_log = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$t}hck_ticket_logs WHERE id=%d AND ticket_id=%d AND action=%s", $target_log_id, $target_id, 'ticket_merge_received'));
         $verify_target_log_error = (string)$wpdb->last_error;
-        if ($verify_target_error !== '' || $verify_message_error !== '' || $verify_source_log_error !== '' || $verify_target_log_error !== ''
+        $verify_guest_token_error = '';
+        $persisted_guest_token_count = count($source_guest_token_ids);
+        if ($source_guest_token_ids) {
+            $token_marks=implode(',',array_fill(0,count($source_guest_token_ids),'%d'));
+            $wpdb->last_error = '';
+            $persisted_guest_token_count=(int)$wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$guest_tokens_table} WHERE ticket_id=%d AND id IN ({$token_marks}) AND used_at IS NOT NULL",
+                array_merge(array($source_id),$source_guest_token_ids)
+            ));
+            $verify_guest_token_error=(string)$wpdb->last_error;
+        }
+        if ($verify_target_error !== '' || $verify_message_error !== '' || $verify_source_log_error !== '' || $verify_target_log_error !== '' || $verify_guest_token_error !== ''
+            || $persisted_guest_token_count !== count($source_guest_token_ids)
             || !$persisted_source || (int)$persisted_source->merged_into !== $target_id || (string)$persisted_source->status !== 'closed'
             || $persisted_message !== $merge_system_message_id || $persisted_source_log !== $source_log_id || $persisted_target_log !== $target_log_id) {
             return new WP_Error('merge_commit_unconfirmed', 'The database could not confirm whether the merge and both audit records completed. Refresh both tickets before retrying; do not repeat the merge until their status is checked.');
@@ -175,7 +218,8 @@ function hck_phase2_notify_merge($source, $target, $event_id=0, $defer_dispatch=
     $strict_enqueue = $strict_enqueue === null ? (bool)$defer_dispatch : (bool)$strict_enqueue;
     if (!$source || !$target) return $strict_enqueue ? hck_notification_enqueue_error('ticket','ticket_merge_customer') : null;
     $source_id=(int)$source->id; $target_id=(int)$target->id;
-    $user = get_userdata(hck_get_ticket_user_id($target));
+    $target_owner_id = (int)hck_get_ticket_user_id($target);
+    $user = $target_owner_id > 0 ? get_userdata($target_owner_id) : false;
     $email=sanitize_email($target->customer_email ?? '');
     if (!$email && $user) $email=sanitize_email($user->user_email);
     if ($target_id && class_exists('HC_Web_Push')) {
@@ -193,8 +237,8 @@ function hck_phase2_notify_merge($source, $target, $event_id=0, $defer_dispatch=
     $tags['{customer_name}'] = $target->customer_name ?: ($user ? hck_get_user_display($user->ID) : 'Customer');
     $tags['{source_ticket_number}'] = hck_get_ticket_number($source);
     $tags['{target_ticket_number}'] = hck_get_ticket_number($target);
-    $tags['{ticket_url}'] = hck_customer_url('view/'.$target_id.'/');
-    if (!$user && class_exists('HCK_HelpCenter_Integration')) {
+    $tags['{ticket_url}'] = ($target_owner_id > 0 && !$user) ? '' : hck_customer_url('view/'.$target_id.'/');
+    if ($target_owner_id <= 0 && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url=HCK_HelpCenter_Integration::create_guest_access_link($target_id,$email,$target->customer_name ?: 'Customer');
         if (!$guest_url) return $strict_enqueue ? hck_notification_enqueue_error('guest_access','ticket_merge_customer') : false;
         $tags['{ticket_url}']=$guest_url;
@@ -347,14 +391,15 @@ function hck_phase2_notify_reopen_decision($ticket, $approved, $note='', $reques
     }
     if (!hck_emails_enabled()) return $strict_enqueue ? true : null;
     $email = sanitize_email($ticket->customer_email ?? '');
-    $user = get_userdata(hck_get_ticket_user_id($ticket));
+    $ticket_owner_id = (int)hck_get_ticket_user_id($ticket);
+    $user = $ticket_owner_id > 0 ? get_userdata($ticket_owner_id) : false;
     if (!$email && $user) $email=sanitize_email($user->user_email);
     if (!$email || !is_email($email)) return $strict_enqueue ? true : null;
     $notification_key='hck:reopen-decision:'.$ticket_id.':'.absint($request_id).':'.($approved?'approved':'rejected');
     if (hck_email_outbox_has_key($notification_key)) return true;
     $tags = hck_email_build_tags($ticket, $user);
     $tags['{reason}'] = $note ?: 'If you still need assistance, please create a new support ticket.';
-    if (!$user && class_exists('HCK_HelpCenter_Integration')) {
+    if ($ticket_owner_id <= 0 && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url=HCK_HelpCenter_Integration::create_guest_access_link($ticket_id,$email,$ticket->customer_name ?: 'Customer');
         if (!$guest_url) return $strict_enqueue ? hck_notification_enqueue_error('guest_access','reopen_decision') : false;
         $tags['{ticket_url}']=$guest_url;

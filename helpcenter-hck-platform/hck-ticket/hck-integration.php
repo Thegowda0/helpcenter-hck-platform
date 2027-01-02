@@ -114,6 +114,49 @@ function hck_get_helpcenter_capacity_settings() {
     );
 }
 
+/**
+ * Resolve a manager/team override without creating a second team store.
+ * A blank manager value means that the agent inherits the global product default.
+ */
+function hck_get_agent_manager_capacity_override($agent_id, $product) {
+    $agent_id = absint($agent_id);
+    $product = sanitize_key($product);
+    if (!$agent_id || !in_array($product, array('helpcenter', 'hck'), true)) return null;
+    if (!class_exists('HC_Agent_Team_Management')
+        || !is_callable(array('HC_Agent_Team_Management', 'get_agent_manager_id'))) {
+        return null;
+    }
+    $manager_id = absint(HC_Agent_Team_Management::get_agent_manager_id($agent_id));
+    if (!$manager_id) return null;
+    $meta_key = $product === 'helpcenter'
+        ? 'hc_cp_team_helpcenter_capacity'
+        : 'hc_cp_team_hck_capacity';
+    $raw = get_user_meta($manager_id, $meta_key, true);
+    if ($raw === '' || $raw === null) return null;
+    $value = absint($raw);
+    return ($value >= 1 && $value <= 500) ? $value : null;
+}
+
+/** Describe the effective source used by the capacity getters for the Control Panel. */
+function hck_get_agent_capacity_source($agent_id, $product) {
+    $agent_id = absint($agent_id);
+    $product = sanitize_key($product);
+    if (!$agent_id || !in_array($product, array('helpcenter', 'hck'), true)) return 'unavailable';
+    if ($product === 'helpcenter') {
+        $settings = hck_get_helpcenter_capacity_settings();
+        if (empty($settings['verified'])) return 'unavailable';
+        if (array_key_exists((string) $agent_id, (array) ($settings['map'] ?? array()))) return 'individual';
+        return hck_get_agent_manager_capacity_override($agent_id, 'helpcenter') !== null ? 'team' : 'global';
+    }
+    $saved = get_user_meta($agent_id, 'hck_agent_capacity', true);
+    if ($saved !== '' && $saved !== null) return 'individual';
+    return hck_get_agent_manager_capacity_override($agent_id, 'hck') !== null ? 'team' : 'global';
+}
+
+/**
+ * Effective precedence is individual agent override > manager/team override > global default.
+ * HelpCenter and HCK resolve their values independently.
+ */
 function hck_get_agent_helpcenter_capacity($agent_id) {
     $agent_id = absint($agent_id);
     if (!$agent_id) return 1;
@@ -123,6 +166,8 @@ function hck_get_agent_helpcenter_capacity($agent_id) {
     if (array_key_exists((string) $agent_id, $map)) {
         return max(1, min(500, absint($map[(string) $agent_id])));
     }
+    $team = hck_get_agent_manager_capacity_override($agent_id, 'helpcenter');
+    if ($team !== null) return $team;
     $default = (string)($settings['default'] ?? '');
     return $default !== '' ? max(1, min(500, absint($default))) : 1;
 }
@@ -131,7 +176,14 @@ function hck_get_agent_ticket_capacity($agent_id) {
     $agent_id = absint($agent_id);
     if (!$agent_id) return 15;
     $saved = get_user_meta($agent_id, 'hck_agent_capacity', true);
-    return ($saved !== '' && $saved !== null) ? max(1, min(500, absint($saved))) : 15;
+    if ($saved !== '' && $saved !== null) return max(1, min(500, absint($saved)));
+    $team = hck_get_agent_manager_capacity_override($agent_id, 'hck');
+    if ($team !== null) return $team;
+    $default = function_exists('hck_get_setting')
+        ? hck_get_setting('hck_default_agent_capacity', '15')
+        : '15';
+    $default = absint($default);
+    return max(1, min(500, $default ?: 15));
 }
 
 function hck_sync_agent_helpcenter_capacity($agent_id, $capacity) {
@@ -153,6 +205,41 @@ function hck_sync_agent_helpcenter_capacity($agent_id, $capacity) {
     }
     if ($saved && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
     return $saved;
+}
+
+
+function hck_clear_agent_helpcenter_capacity_override($agent_id) {
+    global $wpdb;
+    $agent_id = absint($agent_id);
+    if (!$agent_id || !get_userdata($agent_id) || !class_exists('HC_Core')) return false;
+    $settings = hck_get_helpcenter_capacity_settings();
+    if (empty($settings['verified'])) return false;
+    $map = (array) ($settings['map'] ?? array());
+    unset($map[(string) $agent_id]);
+    $value = wp_json_encode($map);
+    if (!HC_Core::update_setting('hc_ai_support_agent_capacity_json', $value)) return false;
+    $table = $wpdb->prefix . 'hc_settings';
+    $wpdb->last_error = '';
+    $verified = $wpdb->get_var($wpdb->prepare(
+        "SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1",
+        'hc_ai_support_agent_capacity_json'
+    ));
+    $decoded = json_decode((string) $verified, true);
+    if (!empty($wpdb->last_error) || !is_array($decoded) || array_key_exists((string) $agent_id, $decoded)) return false;
+    $GLOBALS['hck_helpcenter_capacity_settings_cache']['map'] = $decoded;
+    if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+    if (class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+    return true;
+}
+
+function hck_clear_agent_ticket_capacity_override($agent_id) {
+    $agent_id = absint($agent_id);
+    if (!$agent_id || !get_userdata($agent_id)) return false;
+    delete_user_meta($agent_id, 'hck_agent_capacity');
+    $saved = get_user_meta($agent_id, 'hck_agent_capacity', true);
+    $cleared = ($saved === '' || $saved === null);
+    if ($cleared && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+    return $cleared;
 }
 
 function hck_sync_agent_ticket_capacity($agent_id, $capacity) {
@@ -180,11 +267,11 @@ function hck_get_online_support_agents() {
         foreach (array('administrator','shop_manager','hc_support_agent') as $role) {
             $ids = array_merge($ids, array_map('absint', (array) get_users(array('role'=>$role,'fields'=>'ID','number'=>500))));
         }
-        foreach (array('manage_options','manage_woocommerce','hck_reply_tickets','hc_manage_ai_escalations','hc_agent_portal_access') as $cap) {
+        foreach (array('manage_options','manage_woocommerce','hck_reply_tickets') as $cap) {
             $ids = array_merge($ids, array_map('absint', (array) get_users(array('capability'=>$cap,'fields'=>'ID','number'=>500))));
         }
-        // Shared portal access is not enough for HCK replies. Keep only users
-        // accepted by the same authorization helper used by HCK ticket actions.
+        // HelpCenter-only portal/escalation capabilities are not HCK grants.
+        // Keep only users accepted by the same HCK-specific authorization helper.
         $eligible_ids = array_values(array_filter(array_unique(array_filter($ids)), static function($id) {
             return function_exists('hck_user_is_agent') && hck_user_is_agent($id);
         }));
@@ -984,7 +1071,7 @@ function hck_release_agent_capacity_lock($agent_id) {
 }
 
 class HCK_HelpCenter_Integration {
-    const VERSION = '1.6.1';
+    const VERSION = '1.6.2';
 
     public static function register() {
         add_action('init', array(__CLASS__, 'install'), 7);
@@ -1047,7 +1134,8 @@ class HCK_HelpCenter_Integration {
             PRIMARY KEY (id),
             UNIQUE KEY token_hash (token_hash),
             KEY ticket_id (ticket_id),
-            KEY email (email)
+            KEY email (email),
+            KEY expires_at (expires_at)
         ) {$charset};");
         dbDelta("CREATE TABLE {$p}hck_guest_sessions (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -1058,7 +1146,8 @@ class HCK_HelpCenter_Integration {
             created_at datetime NOT NULL,
             PRIMARY KEY (id),
             UNIQUE KEY token_hash (token_hash),
-            KEY ticket_id (ticket_id)
+            KEY ticket_id (ticket_id),
+            KEY expires_at (expires_at)
         ) {$charset};");
         $tickets = $p . 'hck_tickets';
         $messages = $p . 'hck_ticket_messages';
@@ -1150,10 +1239,80 @@ class HCK_HelpCenter_Integration {
         global $wpdb;
         $email=sanitize_email($email); $ticket_id=absint($ticket_id);
         if (!$ticket_id || !is_email($email)) return false;
+        $wpdb->last_error='';
+        $ticket=hck_get_ticket($ticket_id);
+        if (!empty($wpdb->last_error) || !$ticket || !empty($ticket->merged_into)
+            || hck_get_ticket_user_id($ticket)>0
+            || strtolower(sanitize_email((string)($ticket->customer_email??'')))!==strtolower($email)) {
+            return false;
+        }
         $token=bin2hex(random_bytes(32)); $now=current_time('mysql');
         $expires=wp_date('Y-m-d H:i:s',time()+7*DAY_IN_SECONDS);
-        $ok=$wpdb->insert($wpdb->prefix.'hck_guest_access_tokens',array('ticket_id'=>$ticket_id,'email'=>$email,'token_hash'=>hash('sha256',$token),'expires_at'=>$expires,'created_at'=>$now));
-        return $ok ? home_url('/ticket/claim/'.$token.'/') : false;
+        $tickets=$wpdb->prefix.'hck_tickets';
+        $tokens=$wpdb->prefix.'hck_guest_access_tokens';
+        $wpdb->last_error='';
+        // INSERT ... SELECT checks the owner/email predicate in the same
+        // InnoDB statement that creates the token. If an account claim wins
+        // the ticket-row lock first, no guest token can be issued afterward.
+        $ok=$wpdb->query($wpdb->prepare(
+            "INSERT INTO {$tokens} (ticket_id,email,token_hash,expires_at,created_at)
+             SELECT id,%s,%s,%s,%s
+             FROM {$tickets}
+             WHERE id=%d
+               AND (user_id IS NULL OR user_id=0)
+               AND (customer_id IS NULL OR customer_id=0)
+               AND (merged_into IS NULL OR merged_into=0)
+               AND LOWER(customer_email)=LOWER(%s)",
+            $email,hash('sha256',$token),$expires,$now,$ticket_id,$email
+        ));
+        return $ok===1 && empty($wpdb->last_error) ? home_url('/ticket/claim/'.$token.'/') : false;
+    }
+
+    /** Consume one stale guest OTP token and confirm the invalidation persisted. */
+    private static function revoke_stale_guest_claim_token($claim) {
+        global $wpdb;
+        $claim_id=absint($claim->id??0);
+        $token_hash=strtolower(trim((string)($claim->token_hash??'')));
+        if (!$claim_id || !preg_match('/^[a-f0-9]{64}$/',$token_hash)) return false;
+
+        $table=$wpdb->prefix.'hck_guest_access_tokens';
+        $wpdb->last_error='';
+        $revoked=$wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET used_at=%s WHERE id=%d AND token_hash=%s AND used_at IS NULL",
+            current_time('mysql'),$claim_id,$token_hash
+        ));
+        if ($revoked===false || !empty($wpdb->last_error)) return false;
+
+        $wpdb->last_error='';
+        $confirmed=$wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$table} WHERE id=%d AND token_hash=%s AND used_at IS NOT NULL",
+            $claim_id,$token_hash
+        ));
+        return empty($wpdb->last_error) && (int)$confirmed===$claim_id;
+    }
+
+    /** Check that a guest OTP token still belongs to the ticket's current unowned customer identity. */
+    private static function guest_claim_ticket_matches($claim) {
+        global $wpdb;
+        if (!$claim || empty($claim->ticket_id) || empty($claim->email)) return false;
+
+        $wpdb->last_error='';
+        $ticket=hck_get_ticket((int)$claim->ticket_id);
+        if (!empty($wpdb->last_error)) return false;
+        if (!$ticket || !empty($ticket->merged_into) || hck_get_ticket_user_id($ticket)>0) {
+            self::revoke_stale_guest_claim_token($claim);
+            return false;
+        }
+
+        $claim_email=strtolower(sanitize_email((string)$claim->email));
+        $ticket_email=strtolower(sanitize_email((string)($ticket->customer_email??'')));
+        if ($claim_email==='' || $ticket_email==='' || !hash_equals($ticket_email,$claim_email)) {
+            // Consume stale links on first detection so a later email change
+            // cannot make an old OTP URL valid again.
+            self::revoke_stale_guest_claim_token($claim);
+            return false;
+        }
+        return true;
     }
 
     private static function create_guest_claim($ticket_id,$email,$name) {
@@ -1166,8 +1325,8 @@ class HCK_HelpCenter_Integration {
         $key='hc_hck_guest_url_'.absint($hc_id); $url=(string)get_transient($key);
         if ($url) {
             $token=basename((string)wp_parse_url($url,PHP_URL_PATH));
-            $valid=preg_match('/^[A-Fa-f0-9]{64}$/',$token) ? $wpdb->get_var($wpdb->prepare('SELECT id FROM '.$wpdb->prefix.'hck_guest_access_tokens WHERE token_hash=%s AND used_at IS NULL AND expires_at>%s',hash('sha256',$token),current_time('mysql'))) : 0;
-            if ($valid) return $url;
+            $valid=preg_match('/^[A-Fa-f0-9]{64}$/',$token) ? $wpdb->get_row($wpdb->prepare('SELECT * FROM '.$wpdb->prefix.'hck_guest_access_tokens WHERE token_hash=%s AND used_at IS NULL AND expires_at>%s',hash('sha256',$token),current_time('mysql'))) : false;
+            if ($valid && self::guest_claim_ticket_matches($valid)) return $url;
         }
         $url=self::create_guest_access_link($ticket_id,$email,$name);
         if ($url) set_transient($key,$url,DAY_IN_SECONDS);
@@ -1282,6 +1441,51 @@ class HCK_HelpCenter_Integration {
                 return new WP_Error('guest_claim_ticket_update','The ticket could not be linked to this account. Refresh and try again.');
             }
 
+            // Account ownership supersedes every anonymous session previously
+            // issued for this ticket. Revoke them before the claim can commit.
+            $wpdb->last_error='';
+            $revoked_sessions=$wpdb->query($wpdb->prepare(
+                "DELETE FROM {$sessions} WHERE ticket_id=%d",
+                $ticket_id
+            ));
+            if ($revoked_sessions===false) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_session_revoke','Previously issued guest sessions could not be revoked. No account changes were committed.');
+            }
+            $wpdb->last_error='';
+            $remaining_sessions=(int)$wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$sessions} WHERE ticket_id=%d",
+                $ticket_id
+            ));
+            if (!empty($wpdb->last_error)||$remaining_sessions!==0) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_session_revoke_unconfirmed','Previously issued guest sessions could not be confirmed as revoked. No account changes were committed.');
+            }
+
+            // A guest ticket may have several notification-issued links. Once
+            // an account claims it, invalidate every sibling OTP token as part
+            // of the same ownership transaction; the current token is consumed
+            // by the compare-and-set below.
+            $wpdb->last_error='';
+            $revoked_sibling_tokens=$wpdb->query($wpdb->prepare(
+                "UPDATE {$tokens} SET used_at=%s
+                 WHERE ticket_id=%d AND id<>%d AND used_at IS NULL",
+                $now,$ticket_id,$claim_id
+            ));
+            if ($revoked_sibling_tokens===false) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_token_revoke','Other guest access links could not be revoked. No account changes were committed.');
+            }
+            $wpdb->last_error='';
+            $remaining_sibling_tokens=(int)$wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$tokens} WHERE ticket_id=%d AND id<>%d AND used_at IS NULL",
+                $ticket_id,$claim_id
+            ));
+            if (!empty($wpdb->last_error)||$remaining_sibling_tokens!==0) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_token_revoke_unconfirmed','Other guest access links could not be confirmed as revoked. No account changes were committed.');
+            }
+
             $wpdb->last_error='';
             $linked_ids=$wpdb->get_col($wpdb->prepare(
                 "SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d FOR UPDATE",
@@ -1308,13 +1512,17 @@ class HCK_HelpCenter_Integration {
                 if (!$linked_id) continue;
                 $wpdb->last_error='';
                 $hc_row=$wpdb->get_row($wpdb->prepare(
-                    "SELECT id,user_id FROM {$hc_tickets} WHERE id=%d FOR UPDATE",
+                    "SELECT id,user_id,visitor_email FROM {$hc_tickets} WHERE id=%d FOR UPDATE",
                     $linked_id
                 ));
+                $hc_user_id = $hc_row ? (int)$hc_row->user_id : 0;
+                $hc_email = $hc_row ? strtolower(sanitize_email((string)($hc_row->visitor_email??''))) : '';
+                $claim_email = strtolower(sanitize_email((string)$locked_claim->email));
                 if (!empty($wpdb->last_error)||!$hc_row
-                    || ((int)$hc_row->user_id>0&&(int)$hc_row->user_id!==$actor_id)) {
+                    || ($hc_user_id>0 && $hc_user_id!==$actor_id)
+                    || ($hc_user_id===0 && ($hc_email==='' || !hash_equals($claim_email,$hc_email)))) {
                     $wpdb->query('ROLLBACK');
-                    return new WP_Error('guest_claim_linked_conversation_changed','A linked HelpCenter conversation could not be safely linked to this account. No account changes were committed.');
+                    return new WP_Error('guest_claim_linked_conversation_changed','A linked HelpCenter conversation does not belong to the verified customer account. No account changes were committed.');
                 }
                 if ((int)$hc_row->user_id===0) {
                     $hc_updated=$wpdb->query($wpdb->prepare(
@@ -1386,14 +1594,30 @@ class HCK_HelpCenter_Integration {
             ));
             $log_error=(string)$wpdb->last_error;
             $wpdb->last_error='';
+            $session_revoke_error='';
+            $token_revoke_error='';
             if ($user) {
                 $persisted_owner=$wpdb->get_row($wpdb->prepare(
                     "SELECT user_id,customer_id FROM {$tickets} WHERE id=%d",
                     $ticket_id
                 ));
                 $owner_error=(string)$wpdb->last_error;
+                $wpdb->last_error='';
+                $persisted_guest_sessions=(int)$wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$sessions} WHERE ticket_id=%d",
+                    $ticket_id
+                ));
+                $session_revoke_error=(string)$wpdb->last_error;
+                $wpdb->last_error='';
+                $persisted_unused_tokens=(int)$wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$tokens} WHERE ticket_id=%d AND used_at IS NULL",
+                    $ticket_id
+                ));
+                $token_revoke_error=(string)$wpdb->last_error;
                 $confirmed_owner=$persisted_owner&&(int)$persisted_owner->user_id===$actor_id
-                    &&(int)$persisted_owner->customer_id===$actor_id;
+                    &&(int)$persisted_owner->customer_id===$actor_id
+                    &&$persisted_guest_sessions===0
+                    &&$persisted_unused_tokens===0;
             } else {
                 $persisted_session=$wpdb->get_var($wpdb->prepare(
                     "SELECT id FROM {$sessions} WHERE ticket_id=%d AND token_hash=%s AND expires_at>%s",
@@ -1402,7 +1626,7 @@ class HCK_HelpCenter_Integration {
                 $owner_error=(string)$wpdb->last_error;
                 $confirmed_owner=(bool)$persisted_session;
             }
-            if ($claim_error!==''||$log_error!==''||$owner_error!==''||!$persisted_claim
+            if ($claim_error!==''||$log_error!==''||$owner_error!==''||$session_revoke_error!==''||$token_revoke_error!==''||!$persisted_claim
                 ||(int)$persisted_log!==$log_id||!$confirmed_owner) {
                 return new WP_Error('guest_claim_commit_unconfirmed','The database could not confirm whether ticket access completed. Refresh before retrying.');
             }
@@ -1419,7 +1643,9 @@ class HCK_HelpCenter_Integration {
         if (!preg_match('/^[A-Fa-f0-9]{64}$/',$token)) wp_die('This secure ticket link is invalid. Please request a new link.', 'Ticket access unavailable', array('response'=>410));
         $hash=hash('sha256',$token); $table=$wpdb->prefix.'hck_guest_access_tokens';
         $claim=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE token_hash=%s AND used_at IS NULL AND expires_at>%s",$hash,current_time('mysql')));
-        if (!$claim) wp_die('This secure ticket link has expired or has already been used. Please request a new ticket access email.', 'Ticket access unavailable', array('response'=>410));
+        if (!$claim || !self::guest_claim_ticket_matches($claim)) {
+            wp_die('This secure ticket link has expired or no longer matches the current ticket customer. Please contact support for a new access link.', 'Ticket access unavailable', array('response'=>410));
+        }
         $message='';
         if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['hck_guest_otp'])) {
             if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['_wpnonce']??'')),'hck_guest_access_'.$claim->id)) {
@@ -1501,7 +1727,9 @@ class HCK_HelpCenter_Integration {
             "SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL AND expires_at>%s",
             (int)$claim->id,current_time('mysql')
         ));
-        if (!$claim) wp_die('This secure ticket link has expired or has already been used. Please request a new ticket access email.','Ticket access unavailable',array('response'=>410));
+        if (!$claim || !self::guest_claim_ticket_matches($claim)) {
+            wp_die('This secure ticket link has expired or no longer matches the current ticket customer. Please contact support for a new access link.','Ticket access unavailable',array('response'=>410));
+        }
         $last_sent_gmt = !empty($claim->otp_sent_at) ? get_gmt_from_date($claim->otp_sent_at) : '';
         $last_sent_ts = $last_sent_gmt ? strtotime($last_sent_gmt . ' UTC') : 0;
         if (!$last_sent_ts || (time()-$last_sent_ts)>60) {
@@ -1610,6 +1838,18 @@ class HCK_HelpCenter_Integration {
             $wpdb->prefix.'hck_ticket_logs',
             $wpdb->prefix.'hck_hc_links'
         );
+        // A conversion and every mirror snapshot must commit as one operation.
+        // Install the outbox before opening the conversion transaction because dbDelta may issue DDL.
+        $conversion_mirror_enabled = function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled();
+        if ($conversion_mirror_enabled) {
+            if (!function_exists('hck_cf_live_install')
+                || !function_exists('hck_cf_live_outbox_table')
+                || !function_exists('hck_cf_live_enqueue_record')) {
+                return new WP_Error('conversion_mirror_unavailable','Cloudflare mirror storage could not be prepared. No conversation data was changed.');
+            }
+            hck_cf_live_install();
+            $conversion_transaction_tables[] = hck_cf_live_outbox_table();
+        }
         if (!function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($conversion_transaction_tables)) {
             return new WP_Error('conversion_storage_unavailable','HelpCenter and HCK ticket, transcript, attachment, link and audit storage must support transactions. No conversion was made.');
         }
@@ -1683,6 +1923,8 @@ class HCK_HelpCenter_Integration {
         $conversion_link_id = 0;
         $conversion_source_message_id = 0;
         $conversion_log_id = 0;
+        $system_message_id = 0;
+        $conversion_mirror_outbox_ids = array();
         $preserve_copied_files = false;
         $conversion_commit_unconfirmed = false;
         try {
@@ -1799,6 +2041,67 @@ class HCK_HelpCenter_Integration {
             $conversion_log_id=$conversion_log_saved===1?(int)$wpdb->insert_id:0;
             if (!$conversion_log_id) throw new Exception('The HCK conversion audit entry could not be saved.');
             if (!$wp_user_id) { $guest_access_url=self::guest_link_for_chat((int)$hc_id,$hck_id,$email,$name); if (!$guest_access_url) throw new Exception('Could not create secure guest ticket access.'); }
+
+            // Save the customer-facing conversion notice with the ticket itself.
+            // A committed conversion must never depend on a later best-effort INSERT.
+            $customer_message='Your concern has been moved to follow-up ticket '.$ticket_number.'. The original chatbot conversation is now read-only. Please use your secure ticket link for all further replies.';
+            $system_saved=$wpdb->insert($wpdb->prefix.'hck_ticket_messages',array(
+                'ticket_id'=>$hck_id,'user_id'=>(int)$actor_id,'message'=>$customer_message,
+                'is_admin'=>1,'is_system'=>1,'sender_name'=>'Support','sender_type'=>'system','created_at'=>$now
+            ));
+            $system_message_id=$system_saved===1?(int)$wpdb->insert_id:0;
+            if (!$system_message_id) throw new Exception('Could not save the HCK conversion notice.');
+
+            if ($conversion_mirror_enabled) {
+                $wpdb->last_error='';
+                $copied_message_ids=$wpdb->get_col($wpdb->prepare(
+                    "SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d ORDER BY id ASC",
+                    $hck_id
+                ));
+                if (!empty($wpdb->last_error) || !is_array($copied_message_ids)) {
+                    throw new Exception('The converted HCK transcript could not be prepared for Cloudflare mirroring.');
+                }
+                $wpdb->last_error='';
+                $copied_attachment_ids=$wpdb->get_col($wpdb->prepare(
+                    "SELECT id FROM {$wpdb->prefix}hck_ticket_attachments WHERE ticket_id=%d ORDER BY id ASC",
+                    $hck_id
+                ));
+                if (!empty($wpdb->last_error) || !is_array($copied_attachment_ids)) {
+                    throw new Exception('The converted HCK attachments could not be prepared for Cloudflare mirroring.');
+                }
+
+                // Insert all outbox snapshots before commit. The outbox is part
+                // of the transaction preflight, so a crash cannot leave a
+                // committed conversion without durable mirror work to retry.
+                $mirror_records=array(
+                    array('hck_ticket',(int)$hck_id),
+                    array('hck_log',(int)$conversion_log_id),
+                    array('hc_conversation',(int)$hc_id),
+                    array('hc_message',(int)$conversion_source_message_id)
+                );
+                foreach ($mirror_records as $mirror_record) {
+                    $queued=hck_cf_live_enqueue_record($mirror_record[0],$mirror_record[1]);
+                    if (!is_numeric($queued) || (int)$queued<=0) {
+                        throw new Exception('A required Cloudflare conversion snapshot could not be queued for '.$mirror_record[0].' #'.$mirror_record[1].'.');
+                    }
+                    $conversion_mirror_outbox_ids[]=(int)$queued;
+                }
+                foreach ((array)$copied_message_ids as $copied_message_id) {
+                    $queued=hck_cf_live_enqueue_record('hck_message',(int)$copied_message_id);
+                    if (!is_numeric($queued) || (int)$queued<=0) {
+                        throw new Exception('A converted HCK message could not be queued for Cloudflare mirroring.');
+                    }
+                    $conversion_mirror_outbox_ids[]=(int)$queued;
+                }
+                foreach ((array)$copied_attachment_ids as $copied_attachment_id) {
+                    $queued=hck_cf_live_enqueue_record('hck_attachment',(int)$copied_attachment_id);
+                    if (!is_numeric($queued) || (int)$queued<=0) {
+                        throw new Exception('A converted HCK attachment could not be queued for Cloudflare mirroring.');
+                    }
+                    $conversion_mirror_outbox_ids[]=(int)$queued;
+                }
+            }
+
             if ($wpdb->query('COMMIT') === false) {
                 $wpdb->query('ROLLBACK');
                 $wpdb->last_error = '';
@@ -1816,16 +2119,42 @@ class HCK_HelpCenter_Integration {
                 $wpdb->last_error = '';
                 $persisted_log=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->prefix}hck_ticket_logs WHERE id=%d AND ticket_id=%d AND action=%s",(int)$conversion_log_id,(int)$hck_id,$conversion_log_action));
                 $log_verify_error=(string)$wpdb->last_error;
-                if ($hc_verify_error!=='' || $link_verify_error!=='' || $ticket_verify_error!=='' || $source_message_verify_error!=='' || $log_verify_error!=='') {
+                $wpdb->last_error = '';
+                $persisted_system_message=(int)$wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE id=%d AND ticket_id=%d AND is_system=1",
+                    (int)$system_message_id,(int)$hck_id
+                ));
+                $system_message_verify_error=(string)$wpdb->last_error;
+                $mirror_outbox_verify_error='';
+                $persisted_mirror_outbox_count=0;
+                if ($conversion_mirror_enabled) {
+                    $mirror_ids=array_values(array_unique(array_filter(array_map('absint',$conversion_mirror_outbox_ids))));
+                    if (!$mirror_ids || count($mirror_ids)!==count($conversion_mirror_outbox_ids)) {
+                        $mirror_outbox_verify_error='Cloudflare conversion outbox IDs were incomplete.';
+                    } else {
+                        $marks=implode(',',array_fill(0,count($mirror_ids),'%d'));
+                        $wpdb->last_error='';
+                        $persisted_mirror_outbox_count=(int)$wpdb->get_var($wpdb->prepare(
+                            "SELECT COUNT(*) FROM ".hck_cf_live_outbox_table()." WHERE id IN ({$marks})",
+                            $mirror_ids
+                        ));
+                        $mirror_outbox_verify_error=(string)$wpdb->last_error;
+                    }
+                }
+                if ($hc_verify_error!=='' || $link_verify_error!=='' || $ticket_verify_error!=='' || $source_message_verify_error!=='' || $log_verify_error!=='' || $system_message_verify_error!=='' || $mirror_outbox_verify_error!=='') {
                     $preserve_copied_files=true;
                     $conversion_commit_unconfirmed=true;
-                    throw new Exception('The database could not verify whether the HCK conversion committed. Copied attachments were retained to prevent data loss.');
+                    throw new Exception('The database could not verify whether the HCK conversion and its Cloudflare mirror records committed. Copied attachments were retained to prevent data loss.');
                 }
                 if (!$persisted_hc || (string)$persisted_hc->status!=='converted'
                     || !$persisted_link || (int)$persisted_link->id!==$conversion_link_id || (int)$persisted_link->hck_ticket_id!==(int)$hck_id
                     || !$persisted_ticket || (int)$persisted_ticket->id!==(int)$hck_id || (int)$persisted_ticket->hc_ticket_id!==(int)$hc_id
-                    || $persisted_source_message!==(int)$conversion_source_message_id || $persisted_log!==(int)$conversion_log_id) {
-                    throw new Exception('The HCK conversion transaction did not commit all required ticket, transcript and audit records.');
+                    || $persisted_source_message!==(int)$conversion_source_message_id || $persisted_log!==(int)$conversion_log_id
+                    || $persisted_system_message!==(int)$system_message_id
+                    || ($conversion_mirror_enabled && $persisted_mirror_outbox_count!==count($conversion_mirror_outbox_ids))) {
+                    $preserve_copied_files=true;
+                    $conversion_commit_unconfirmed=true;
+                    throw new Exception('The HCK conversion transaction did not commit all required ticket, transcript, audit and mirror records.');
                 }
             }
         } catch (Throwable $e) {
@@ -1857,42 +2186,6 @@ class HCK_HelpCenter_Integration {
         if (function_exists('hck_notify_new_ticket_admin')) hck_notify_new_ticket_admin($hck_id);
         $portal_url=$wp_user_id?hck_customer_url('view/'.$hck_id.'/'):$guest_access_url;
         if (!$wp_user_id && $guest_access_url) set_transient('hc_hck_guest_url_'.(int)$hc_id,$guest_access_url,DAY_IN_SECONDS);
-        $customer_message='Your concern has been moved to follow-up ticket '.hck_get_ticket_number($ticket).'. The original chatbot conversation is now read-only. Please use your secure ticket link for all further replies.';
-        $system_saved=$wpdb->insert($wpdb->prefix.'hck_ticket_messages',array('ticket_id'=>$hck_id,'user_id'=>(int)$actor_id,'message'=>$customer_message,'is_admin'=>1,'is_system'=>1,'sender_name'=>'Support','sender_type'=>'system','created_at'=>current_time('mysql')));
-        $system_message_id = $system_saved ? (int)$wpdb->insert_id : 0;
-        if (!$system_saved) error_log('[HCK integration] Could not add post-conversion system message for HCK ticket '.$hck_id.': '.$wpdb->last_error);
-
-        // The conversion transaction creates a new HCK ticket and copies the
-        // whole transcript/attachments in one operation. Queue those snapshots
-        // after commit, and also mirror the converted HC parent and its system
-        // conversion notice. This covers conversions occurring after backfill.
-        if (function_exists('hck_cf_live_enqueue_record')) {
-            hck_cf_live_enqueue_record('hck_ticket', $hck_id);
-            hck_cf_live_enqueue_record('hck_log', $conversion_log_id);
-            if ($system_message_id) hck_cf_live_enqueue_record('hck_message', $system_message_id);
-            $copied_message_ids = $wpdb->get_col($wpdb->prepare(
-                "SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d ORDER BY id ASC",
-                $hck_id
-            ));
-            foreach ((array)$copied_message_ids as $copied_message_id) {
-                hck_cf_live_enqueue_record('hck_message', (int)$copied_message_id);
-            }
-            $copied_attachment_ids = $wpdb->get_col($wpdb->prepare(
-                "SELECT id FROM {$wpdb->prefix}hck_ticket_attachments WHERE ticket_id=%d ORDER BY id ASC",
-                $hck_id
-            ));
-            foreach ((array)$copied_attachment_ids as $copied_attachment_id) {
-                hck_cf_live_enqueue_record('hck_attachment', (int)$copied_attachment_id);
-            }
-            hck_cf_live_enqueue_record('hc_conversation', (int)$hc_id);
-            $conversion_message_id = (int)$wpdb->get_var($wpdb->prepare(
-                "SELECT id FROM {$wpdb->prefix}hc_ai_escalation_messages
-                 WHERE ticket_id=%d AND sender_type='system' AND content=%s
-                 ORDER BY id DESC LIMIT 1",
-                (int)$hc_id, $conversion_note
-            ));
-            if ($conversion_message_id) hck_cf_live_enqueue_record('hc_message', $conversion_message_id);
-        }
         // HCK's ticket-created notification and HelpCenter's follow-up notification are deliberately separate.
         // HCK's configured new-ticket email template is used for both account and guest customers.
         // Guest tickets receive a unique OTP access link through the template's {ticket_url} tag.
@@ -2013,7 +2306,7 @@ class HCK_HelpCenter_Integration {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The ticket could not be locked safely. No guest-access link was changed.'),503);
         }
-        if (!$locked || (int)($locked->user_id??0)>0 || !empty($locked->merged_into)) {
+        if (!$locked || hck_get_ticket_user_id($locked)>0 || !empty($locked->merged_into)) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'This ticket is already linked to an account, was merged, or no longer exists.'),404);
         }

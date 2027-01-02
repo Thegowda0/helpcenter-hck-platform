@@ -95,11 +95,11 @@ class HC_Admin {
                 'pages' => array('admin-human-support'),
             ),
             array(
-                'id'    => 'agents',
-                'label' => 'Support Agents',
-                'url'   => home_url('/helpcenter/admin/agents/'),
-                'icon'  => 'fa-users',
-                'pages' => array('admin-agents'),
+                'id'    => 'control-panel',
+                'label' => 'Control Panel',
+                'url'   => home_url('/control-panel/'),
+                'icon'  => 'fa-layer-group',
+                'pages' => array('control-panel'),
             ),
             array(
                 'id'    => 'settings',

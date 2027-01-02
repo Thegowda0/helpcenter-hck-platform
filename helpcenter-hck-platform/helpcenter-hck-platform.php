@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.2.74
+ * Version: 0.2.75
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -171,8 +171,37 @@ if (!function_exists('hc_platform_support_operations_is_request')) {
     }
 }
 
+if (!function_exists('hc_platform_control_panel_is_request')) {
+    function hc_platform_control_panel_is_request() {
+        $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
+        $request_path = rtrim((string) parse_url($request_uri, PHP_URL_PATH), '/');
+        $target_url = function_exists('home_url') ? home_url('/control-panel/') : '/control-panel/';
+        $target_path = rtrim((string) parse_url($target_url, PHP_URL_PATH), '/');
+        if ($request_path === $target_path) return true;
+        if (strpos($request_path, $target_path . '/') !== 0) return false;
+        $remainder = trim(substr($request_path, strlen($target_path)), '/');
+        return (bool) preg_match('/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/', $remainder);
+    }
+}
+
 if (!function_exists('hc_platform_support_operations_request_fallback')) {
     function hc_platform_support_operations_request_fallback() {
+        if (hc_platform_control_panel_is_request()) {
+            $request_path = rtrim((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH), '/');
+            $target_path = rtrim((string) parse_url(home_url('/control-panel/'), PHP_URL_PATH), '/');
+            $section_path = trim(substr($request_path, strlen($target_path)), '/');
+            if (function_exists('set_query_var')) {
+                set_query_var('hc_page', 'control-panel');
+                set_query_var('hc_control_panel_route', $section_path);
+            }
+            $query = $GLOBALS['wp_query'] ?? null;
+            if (is_object($query) && method_exists($query, 'set')) {
+                $query->set('hc_page', 'control-panel');
+                $query->set('hc_control_panel_route', $section_path);
+                $query->is_404 = false;
+            }
+            return;
+        }
         if (!hc_platform_support_operations_is_request()) return;
         $request_path = rtrim((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH), '/');
         $target_path = rtrim((string) parse_url(home_url('/support-operations/'), PHP_URL_PATH), '/');
@@ -192,7 +221,7 @@ if (!function_exists('hc_platform_support_operations_request_fallback')) {
 
 if (!function_exists('hc_platform_support_operations_fatal_diagnostic')) {
     function hc_platform_support_operations_fatal_diagnostic() {
-        if (!hc_platform_support_operations_is_request()) return;
+        if (!hc_platform_support_operations_is_request() && !hc_platform_control_panel_is_request()) return;
 
         $error = error_get_last();
         $fatal_types = array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR);
@@ -212,8 +241,10 @@ if (!function_exists('hc_platform_support_operations_fatal_diagnostic')) {
         $file = (string) ($error['file'] ?? 'unknown file');
         $line = (int) ($error['line'] ?? 0);
         $stage = (string) ($GLOBALS['hc_platform_support_ops_boot_stage'] ?? 'plugin bootstrap');
+        $workspace_label = hc_platform_control_panel_is_request() ? 'Control Panel' : 'Support Operations';
         error_log(sprintf(
-            '[HelpCenter Support Operations] Fatal PHP error during %s: %s in %s:%d',
+            '[HelpCenter %s] Fatal PHP error during %s: %s in %s:%d',
+            $workspace_label,
             $stage,
             $message,
             $file,
@@ -239,13 +270,14 @@ if (!function_exists('hc_platform_support_operations_fatal_diagnostic')) {
                 . '</pre>';
         }
 
-        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support Operations could not load</title><style>body{margin:0;padding:32px;background:#f4f6fa;color:#1e293b;font:14px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}.panel{max-width:760px;margin:7vh auto;padding:26px;border:1px solid #e5e7eb;border-radius:16px;background:#fff;box-shadow:0 12px 34px #0f172a12}h1{margin:0 0 10px;font-size:22px;color:#991b1b}p{color:#475569}small{color:#64748b}</style></head><body><main class="panel"><h1>Support Operations could not load</h1><p>A PHP fatal error stopped the workspace during plugin initialization or page rendering. The error has been written to the server PHP error log.</p>'
+        $escaped_workspace = htmlspecialchars($workspace_label, ENT_QUOTES, 'UTF-8');
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $escaped_workspace . ' could not load</title><style>body{margin:0;padding:32px;background:#f4f6fa;color:#1e293b;font:14px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}.panel{max-width:760px;margin:7vh auto;padding:26px;border:1px solid #e5e7eb;border-radius:16px;background:#fff;box-shadow:0 12px 34px #0f172a12}h1{margin:0 0 10px;font-size:22px;color:#991b1b}p{color:#475569}small{color:#64748b}</style></head><body><main class="panel"><h1>' . $escaped_workspace . ' could not load</h1><p>A PHP fatal error stopped the workspace during plugin initialization or page rendering. The error has been written to the server PHP error log.</p>'
             . $details
             . '<p><small>Reload this page after applying the correction. Technical details are visible only to site administrators.</small></p></main></body></html>';
     }
 }
 
-if (function_exists('add_action') && hc_platform_support_operations_is_request()) {
+if (function_exists('add_action') && (hc_platform_support_operations_is_request() || hc_platform_control_panel_is_request())) {
     $GLOBALS['hc_platform_support_ops_boot_stage'] = 'combined plugin entry';
     $GLOBALS['hc_platform_support_ops_buffer_level'] = ob_get_level();
     ob_start();
@@ -256,9 +288,9 @@ if (function_exists('add_action') && hc_platform_support_operations_is_request()
 
 if (defined('HC_VERSION')) {
     add_action('template_redirect', function () {
-        if (!hc_platform_support_operations_is_request()) return;
+        if (!hc_platform_support_operations_is_request() && !hc_platform_control_panel_is_request()) return;
         wp_die(
-            '<h1>Support Operations is blocked by a duplicate HelpCenter loader</h1><p>The HelpCenter core is already loaded before this plugin. Disable the legacy theme HelpCenter loader or duplicate HelpCenter plugin, then reload this page. HCK may remain loaded independently.</p>',
+            '<h1>Administrative workspace is blocked by a duplicate HelpCenter loader</h1><p>The HelpCenter core is already loaded before this plugin. Disable the legacy theme HelpCenter loader or duplicate HelpCenter plugin, then reload this page. HCK may remain loaded independently.</p>',
             'Duplicate HelpCenter installation',
             array('response' => 503)
         );
@@ -288,7 +320,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.2.74');
+    define('HC_PLATFORM_VERSION', '0.2.75');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.

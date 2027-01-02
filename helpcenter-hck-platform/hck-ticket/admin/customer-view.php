@@ -34,30 +34,28 @@ $messages_table = $wpdb->prefix.'hck_ticket_messages';
 $logs_table = $wpdb->prefix.'hck_ticket_logs';
 $esc_table = $wpdb->prefix.'hc_ai_escalations';
 
-// Registered users are grouped by immutable WP user ID. Guest tickets are attached
-// by exact email only when their stored user/customer IDs are both zero.
+// Registered users are grouped by canonical WordPress user ID, with the legacy
+// customer_id column consulted only when user_id is empty. Unlinked guest tickets
+// may be grouped by email for staff history, but another linked account never is.
+$identity_sql = hck_get_ticket_customer_history_where_sql($uid,$email);
 if ($uid > 0) {
     if (is_email($email)) {
-        $identity_sql = '(user_id=%d OR customer_id=%d OR ((COALESCE(user_id,0)=0 AND COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s)))';
-        $identity_args = array($uid, $uid, $email);
         $hc_identity_sql = '(user_id=%d OR (COALESCE(user_id,0)=0 AND LOWER(visitor_email)=LOWER(%s)))';
         $hc_identity_args = array($uid, $email);
     } else {
-        $identity_sql = '(user_id=%d OR customer_id=%d)'; $identity_args = array($uid,$uid);
-        $hc_identity_sql = 'user_id=%d'; $hc_identity_args = array($uid);
+        $hc_identity_sql = 'user_id=%d';
+        $hc_identity_args = array($uid);
     }
 } elseif (is_email($email)) {
-    $identity_sql = '((COALESCE(user_id,0)=0 AND COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s))';
-    $identity_args = array($email);
     $hc_identity_sql = '(COALESCE(user_id,0)=0 AND LOWER(visitor_email)=LOWER(%s))';
     $hc_identity_args = array($email);
 } else {
-    $identity_sql = 'id=%d'; $identity_args = array($ref_ticket_id);
-    $hc_identity_sql = 'id=0'; $hc_identity_args = array();
+    $hc_identity_sql = 'id=0';
+    $hc_identity_args = array();
 }
 
 $ticket_query = "SELECT id,ticket_number,subject,status,priority,category,source,created_at,updated_at,agent_id,customer_name,customer_email FROM {$tickets_table} WHERE {$identity_sql} ORDER BY created_at DESC,id DESC LIMIT 100";
-$tickets = $wpdb->get_results($wpdb->prepare($ticket_query, $identity_args));
+$tickets = $wpdb->get_results($ticket_query);
 $ticket_ids = array_map(function($r){ return (int)$r->id; }, (array)$tickets);
 if (!in_array($ref_ticket_id, $ticket_ids, true)) { array_unshift($ticket_ids, $ref_ticket_id); }
 $ticket_ids = array_values(array_unique(array_filter($ticket_ids)));
@@ -66,8 +64,9 @@ foreach ((array)$tickets as $ticket_row) $ticket_number_map[(int)$ticket_row->id
 $ticket_number_map[$ref_ticket_id] = hck_get_ticket_number($ref_ticket);
 
 $counts = array('total'=>0,'open'=>0,'in_progress'=>0,'awaiting'=>0,'resolved'=>0,'closed'=>0);
-$total_ticket_count = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$tickets_table} WHERE {$identity_sql}", $identity_args));
-$status_rows = $wpdb->get_results($wpdb->prepare("SELECT status,COUNT(*) AS cnt FROM {$tickets_table} WHERE {$identity_sql} GROUP BY status", $identity_args));
+// $identity_sql is already prepared by hck_get_ticket_customer_history_where_sql().
+$total_ticket_count = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$tickets_table} WHERE {$identity_sql}");
+$status_rows = $wpdb->get_results("SELECT status,COUNT(*) AS cnt FROM {$tickets_table} WHERE {$identity_sql} GROUP BY status");
 foreach ((array)$status_rows as $status_row) {
     $status = (string)$status_row->status; $cnt = (int)$status_row->cnt;
     if (in_array($status,array('open','in_progress','awaiting_reply','waiting_agent','waiting_customer','queued','active'),true)) $counts['open'] += $cnt;

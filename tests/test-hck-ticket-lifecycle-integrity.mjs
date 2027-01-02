@@ -25,6 +25,12 @@ const merge = phase2.slice(mergeStart, mergeEnd < 0 ? phase2.length : mergeEnd);
 assert.ok(merge.includes('hck_phase2_tables_are_transactional') && merge.includes('hck_ticket_attachments') && merge.includes('hck_ticket_reopen_requests'), 'merge preflights every transaction participant including attachments and pending reopen requests');
 assert.ok(merge.includes('$source_log_id') && merge.includes('$target_log_id') && merge.includes('$verify_source_log_error') && merge.includes('$verify_target_log_error'), 'merge requires and verifies both audit log records');
 
+assert.match(merge, /hck_get_ticket_user_id\(\$source\)\s*<=\s*0\s*&&\s*empty\(\$source->customer_email\)/,
+  'a legacy customer_id-owned ticket is not misclassified as an unverified guest during merge');
+assert.doesNotMatch(merge, /\(int\)\$source->user_id\s*===\s*0\s*&&\s*empty\(\$source->customer_email\)/,
+  'merge guest classification does not ignore the legacy customer_id owner');
+
+
 const conversionStart = integration.indexOf('private static function convert_conversation(');
 assert.ok(conversionStart >= 0, 'HelpCenter follow-up conversion exists');
 const conversionEnd = integration.indexOf('\n    private static function ', conversionStart + 30);
@@ -33,7 +39,7 @@ assert.ok(conversion.includes('hck_phase2_tables_are_transactional') && conversi
 assert.ok(conversion.includes('$conversion_link_id') && conversion.includes('$conversion_source_message_id') && conversion.includes('$conversion_log_id'), 'conversion checks link, HelpCenter notice and HCK audit insert IDs');
 assert.ok(conversion.includes("if ($wpdb->query('COMMIT') === false)") && conversion.includes('conversion_commit_unconfirmed') && conversion.includes('$persisted_ticket'), 'conversion verifies all durable markers after an ambiguous COMMIT response');
 assert.ok(conversion.includes('$preserve_copied_files') && conversion.includes('if (!$preserve_copied_files)'), 'conversion never deletes copied attachment files when commit outcome cannot be verified');
-assert.ok(conversion.includes("hck_cf_live_enqueue_record('hck_log', $conversion_log_id)"), 'conversion mirrors its checked HCK audit row after commit');
+assert.ok(conversion.includes("array('hck_log',(int)$conversion_log_id)"), 'conversion includes its HCK audit row in its in-transaction mirror event set');
 
 const replyStart = hckAjax.indexOf('function hck_ajax_send_reply(');
 const replyEnd = hckAjax.indexOf('\nfunction ', replyStart + 20);

@@ -24,15 +24,18 @@ const webPush = read(root + 'helpcenter/admin/web-push.php');
 const changelog = read(root + 'CHANGELOG.md');
 
 const version = (plugin.match(/^ \* Version: ([0-9.]+)$/m) || [])[1];
-assert.equal(version, '0.2.74');
+assert.equal(version, '0.2.75');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + version + "')"));
 
 // Direct Support Operations routes are registered and survive the early bootstrap fallback.
+assert.ok(rewrite.includes("add_rewrite_rule('^control-panel/?$'"));
+assert.ok(rewrite.includes('hc_control_panel_route=$matches[1]'));
+assert.ok(rewrite.includes("$vars[] = 'hc_control_panel_route';"));
 assert.ok(rewrite.includes("add_rewrite_rule('^support-operations/([a-z0-9-]+(?:\\/[a-z0-9-]+)?)/?$'"));
 assert.ok(rewrite.includes("'index.php?hc_page=support-operations-console&hc_ops_section=$matches[1]'"));
 assert.ok(rewrite.includes("$vars[] = 'hc_ops_section';"));
-assert.ok(rewrite.includes("get_option('hc_support_command_rewrite_version') !== '0.2.73'"));
-assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.2.73', false)"));
+assert.ok(rewrite.includes("get_option('hc_support_command_rewrite_version') !== 'control-panel-shell-1'"));
+assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', 'control-panel-shell-1', false)"));
 const matcherStart = plugin.indexOf('function hc_platform_support_operations_is_request()');
 const matcherEnd = plugin.indexOf("if (!function_exists('hc_platform_support_operations_request_fallback'))", matcherStart);
 assert.ok(matcherStart >= 0 && matcherEnd > matcherStart);
@@ -42,7 +45,7 @@ assert.ok(plugin.includes("$query->set('hc_ops_section', $section_path)"));
 
 // Primary, nested, and internal Support Operations navigation use clean paths, not hash tabs.
 for (const route of [
-  '/support-operations/tickets/','/support-operations/agents/','/support-operations/workload/',
+  '/support-operations/tickets/','/control-panel/','/control-panel/agent-directory/','/support-operations/workload/',
   '/support-operations/sla/','/support-operations/performance/team/',
   '/support-operations/performance/hck-csat/','/support-operations/configuration/ai/',
   '/support-operations/configuration/ably/','/support-operations/history/helpcenter/',

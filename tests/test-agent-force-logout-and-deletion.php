@@ -114,14 +114,17 @@ hc_force_logout_check(
     'Cloudflare audit mirrors and both queue dispatchers run only after commit confirmation'
 );
 
-$manage = hc_force_logout_method($portal, 'public static function manage_agent()', 'public static function agent_directory(');
-$manage_force_start = strpos($manage, 'self::force_logout_agent_account(');
-$manage_force_branch = $manage_force_start === false ? '' : substr($manage, $manage_force_start, 700);
+$manage = hc_force_logout_method($portal, 'public static function manage_agent_account(', 'public static function manage_agent()');
+$manage_force_start = strpos($manage, "if (\$task === 'force_logout')");
+$manage_force_branch = $manage_force_start === false ? '' : substr($manage, $manage_force_start, 900);
+$legacy_manage = hc_force_logout_method($portal, 'public static function manage_agent()', 'public static function get_agent_directory_data(');
 hc_force_logout_check(
     $manage_force_branch !== ''
+    && strpos($manage_force_branch, 'self::force_logout_agent_account(') !== false
     && strpos($manage_force_branch, 'set_availability_session(') === false
-    && strpos($manage_force_branch, 'wp_destroy_all_sessions(') === false,
-    'Agent Directory force logout uses the shared session-first operation rather than duplicate partial steps'
+    && strpos($manage_force_branch, 'wp_destroy_all_sessions(') === false
+    && strpos($legacy_manage, 'self::manage_agent_account(') !== false,
+    'Agent Directory force logout delegates to the shared account service and common session-first operation'
 );
 
 $delete = hc_force_logout_method($portal, 'public static function bulk_delete_agents()', 'public static function search_agents(');
@@ -134,6 +137,21 @@ hc_force_logout_check(
     && $logout_call < $user_delete && $user_delete < $success_branch && $success_branch < $presence_delete,
     'agent deletion returns tickets first and removes the forced presence marker only after WordPress confirms deletion'
 );
+$pre_delete_callback = strpos($delete, "array(__CLASS__,'handle_pre_delete_user')");
+$pre_delete_remove = strpos($delete, 'remove_action(\'delete_user\',$pre_delete_callback');
+$pre_delete_restore = strpos($delete, 'add_action(\'delete_user\',$pre_delete_callback');
+$delete_try = strpos($delete, 'try {');
+$delete_finally = strpos($delete, 'finally {');
+hc_force_logout_check(
+    $logout_call !== false && $user_delete !== false
+    && $pre_delete_callback !== false && $pre_delete_remove !== false
+    && $delete_try !== false && $delete_finally !== false && $pre_delete_restore !== false
+    && $logout_call < $pre_delete_remove
+    && $pre_delete_remove < $user_delete
+    && $user_delete < $pre_delete_restore,
+    'agent deletion runs the shared release once, suppresses only the duplicate pre-delete hook and restores it in finally'
+);
+
 hc_force_logout_check(
     strpos($delete, 'Retain force_logged_out=1 and the closed availability interval.') !== false
     && strpos($delete, 'if (is_wp_error($released))') !== false,

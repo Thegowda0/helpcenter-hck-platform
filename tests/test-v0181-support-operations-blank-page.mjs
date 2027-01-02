@@ -19,7 +19,7 @@ assert.doesNotMatch(plugin, /defined\('HC_VERSION'\)\s*\|\|\s*defined\('HCK_VERS
   'a separately loaded HCK module must not prevent HelpCenter from booting');
 assert.match(plugin, /A separately loaded HCK module is supported/,
   'duplicate-loader warning explains the supported HCK coexistence');
-assert.match(plugin, /Support Operations is blocked by a duplicate HelpCenter loader/,
+assert.match(plugin, /Administrative workspace is blocked by a duplicate HelpCenter loader/,
   'a duplicate HelpCenter source produces a direct page diagnostic instead of a blank response');
 console.log('PASS: a separately loaded HCK module no longer suppresses the HelpCenter bootstrap');
 
@@ -41,11 +41,13 @@ assert.match(plugin, /register_shutdown_function\('hc_platform_support_operation
   'fatal diagnostic is registered before module imports');
 assert.match(plugin, /E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR/,
   'diagnostic handles unrecoverable PHP error types');
-assert.match(plugin, /\[HelpCenter Support Operations\] Fatal PHP error/,
+assert.match(plugin, /\[HelpCenter %s\] Fatal PHP error/,
   'full fatal details are written to the PHP error log');
+assert.match(plugin, /hc_platform_control_panel_is_request\(\) \? 'Control Panel' : 'Support Operations'/,
+  'bootstrap diagnostics retain the correct label for both standalone workspaces');
 assert.match(plugin, /current_user_can\('manage_options'\)/,
   'technical details are reserved for site administrators');
-assert.match(plugin, /Support Operations could not load/,
+assert.match(plugin, /\$escaped_workspace \. ' could not load<\/title>/,
   'a fatal bootstrap or renderer error produces a human-readable error page');
 assert.match(helpcenter, /array\('response' => 403\)/,
   'insufficient permissions produce an explicit HTTP 403 response');

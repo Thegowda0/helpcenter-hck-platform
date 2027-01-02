@@ -171,6 +171,21 @@ function hck_get_ticket_agent_id($ticket) {
 
 
 
+/** Revoke one anonymous bearer credential after its ticket identity has changed. */
+function hck_revoke_guest_session_credential($token_hash) {
+    $token_hash=strtolower(trim((string)$token_hash));
+    if (!preg_match('/^[a-f0-9]{64}$/',$token_hash)) return false;
+    global $wpdb;
+    $table=$wpdb->prefix.'hck_guest_sessions';
+    $wpdb->last_error='';
+    $deleted=$wpdb->delete($table,array('token_hash'=>$token_hash),array('%s'));
+    if ($deleted===false || !empty($wpdb->last_error)) {
+        error_log('[HCK guest access] Could not revoke a stale guest session credential: '.$wpdb->last_error);
+        return false;
+    }
+    return true;
+}
+
 /** Return the ticket ID authorized by the current short-lived guest ticket session. */
 function hck_guest_session_ticket_id($requested_ticket_id = 0) {
     if (is_user_logged_in()) return 0;
@@ -180,9 +195,37 @@ function hck_guest_session_ticket_id($requested_ticket_id = 0) {
     if (!$token && !$requested_ticket_id && !empty($_COOKIE['hck_guest_ticket'])) $token = sanitize_text_field(wp_unslash($_COOKIE['hck_guest_ticket']));
     if (!preg_match('/^[A-Fa-f0-9]{64}$/', $token)) return 0;
     global $wpdb;
-    $row = $wpdb->get_row($wpdb->prepare('SELECT ticket_id FROM ' . $wpdb->prefix . 'hck_guest_sessions WHERE token_hash=%s AND expires_at>%s', hash('sha256', $token), current_time('mysql')));
-    if (!$row || ($requested_ticket_id && (int)$row->ticket_id !== $requested_ticket_id)) return 0;
-    return (int)$row->ticket_id;
+    $wpdb->last_error = '';
+    $session_token_hash=hash('sha256',$token);
+    $row = $wpdb->get_row($wpdb->prepare(
+        'SELECT ticket_id,email FROM ' . $wpdb->prefix . 'hck_guest_sessions WHERE token_hash=%s AND expires_at>%s LIMIT 1',
+        $session_token_hash, current_time('mysql')
+    ));
+    if (!empty($wpdb->last_error) || !$row || ($requested_ticket_id && (int)$row->ticket_id !== $requested_ticket_id)) return 0;
+
+    // A guest session is valid only for the unclaimed ticket and the exact
+    // customer email verified when the session was issued. If an administrator
+    // or another trusted workflow changes that identity, the old browser
+    // credential must stop authorizing ticket, AJAX and file access.
+    $ticket_id = (int)$row->ticket_id;
+    $wpdb->last_error = '';
+    $ticket = hck_get_ticket($ticket_id);
+    if (!empty($wpdb->last_error)) return 0;
+    if (!$ticket || hck_get_ticket_user_id($ticket) > 0) {
+        hck_revoke_guest_session_credential($session_token_hash);
+        return 0;
+    }
+
+    $session_email = strtolower(sanitize_email((string)($row->email ?? '')));
+    $ticket_email = strtolower(sanitize_email((string)($ticket->customer_email ?? '')));
+    if ($session_email === '' || $ticket_email === '' || !hash_equals($ticket_email, $session_email)) {
+        // Do not merely deny this request: otherwise changing the ticket email
+        // back later would silently reactivate the old still-live cookie.
+        hck_revoke_guest_session_credential($session_token_hash);
+        return 0;
+    }
+
+    return $ticket_id;
 }
 
 // =============================================
@@ -335,9 +378,10 @@ function hck_regenerate_all_ticket_numbers() {
 function hck_user_is_agent($user_id = 0) {
     $user_id=$user_id?absint($user_id):get_current_user_id();
     if (!$user_id || !get_userdata($user_id)) return false;
+    // HCK handling is granted by HCK-specific permissions only. A HelpCenter
+    // escalation capability must never double as HCK ticket access.
     return user_can($user_id,'manage_options')
         || user_can($user_id,'manage_woocommerce')
-        || user_can($user_id,'hc_manage_ai_escalations')
         || user_can($user_id,'hck_reply_tickets');
 }
 
@@ -361,8 +405,10 @@ function hck_is_supervisor_user($user_id = 0) {
     $user = get_userdata($user_id);
     if ($user && in_array('hc_support_manager', (array) $user->roles, true)) return true;
 
-    return user_can($user_id, 'hc_manage_ai_escalations')
-        && !user_can($user_id, 'hc_agent_portal_access');
+    // Do not infer HCK supervisor visibility from HelpCenter-only capabilities.
+    // HCK managers retain their explicit support-manager role or HCK-specific
+    // administrator/manager permissions above.
+    return false;
 }
 
 /**
@@ -375,7 +421,7 @@ function hck_user_can_view_staff_tickets($user_id = 0) {
     if (!$user_id || !get_userdata($user_id)) return false;
     return hck_user_is_agent($user_id)
         || hck_is_supervisor_user($user_id)
-        || (user_can($user_id,'hck_view_tickets') && !user_can($user_id,'hc_agent_portal_access'));
+        || user_can($user_id,'hck_view_tickets');
 }
 
 /**
@@ -388,7 +434,7 @@ function hck_user_can_view_staff_ticket($ticket, $user_id = 0) {
     $user_id=$user_id?absint($user_id):absint(get_current_user_id());
     if (!$user_id || !get_userdata($user_id) || !hck_user_can_view_staff_tickets($user_id)) return false;
     if (hck_is_supervisor_user($user_id)) return true;
-    if (user_can($user_id,'hck_view_tickets') && !user_can($user_id,'hc_agent_portal_access')) return true;
+    if (user_can($user_id,'hck_view_tickets')) return true;
     return hck_user_is_agent($user_id) && hck_get_ticket_agent_id($ticket)===$user_id;
 }
 
@@ -404,7 +450,7 @@ function hck_user_can_access_ticket($ticket, $user_id = 0) {
     if (hck_is_supervisor_user($user_id)) return true;
 
     // Read-only custom staff retain their explicit browse-all permission.
-    if (user_can($user_id,'hck_view_tickets') && !user_can($user_id,'hc_agent_portal_access')) return true;
+    if (user_can($user_id,'hck_view_tickets')) return true;
 
     // A stale agent_id/assigned_to value is historical attribution, not a
     // permanent access grant. The user must still hold a current HCK/Support capability.
@@ -760,17 +806,109 @@ function hck_add_log($ticket_id, $user_id, $action, $details = '') {
 // =============================================
 // STATISTICS
 // =============================================
+/**
+ * Prepared customer-owner filter for HCK ticket queries.
+ *
+ * user_id is authoritative when populated. Legacy rows with user_id=0/NULL
+ * may still use customer_id; a conflicting customer_id must never become a
+ * second owner when user_id already identifies another account.
+ */
+function hck_get_ticket_customer_owner_where_sql($user_id) {
+    global $wpdb;
+    $user_id = absint($user_id);
+    if (!$user_id) return '1=0';
+
+    $tickets_table = $wpdb->prefix . 'hck_tickets';
+    $has_user_id = hck_column_exists($tickets_table, 'user_id');
+    $has_customer_id = hck_column_exists($tickets_table, 'customer_id');
+
+    if ($has_user_id && $has_customer_id) {
+        return $wpdb->prepare(
+            '(user_id=%d OR ((user_id IS NULL OR user_id=0) AND customer_id=%d))',
+            $user_id,
+            $user_id
+        );
+    }
+    if ($has_user_id) return $wpdb->prepare('user_id=%d', $user_id);
+    if ($has_customer_id) return $wpdb->prepare('customer_id=%d', $user_id);
+
+    // Unknown schema: never widen customer visibility.
+    return '1=0';
+}
+
+/**
+ * Prepared identity filter for staff-only customer history aggregation.
+ *
+ * A linked WordPress user ID is authoritative. The legacy customer_id column
+ * is consulted only when user_id is empty. Email may group only records with
+ * no account ID at all; it must never override a different linked account.
+ *
+ * Do not use this helper for customer-facing access: guest tickets still need
+ * the existing OTP claim flow before an account can open them.
+ */
+function hck_get_ticket_customer_history_where_sql($user_id, $email = '') {
+    global $wpdb;
+    $user_id = absint($user_id);
+    $email = sanitize_email((string)$email);
+    $tickets_table = $wpdb->prefix . 'hck_tickets';
+    $has_user_id = hck_column_exists($tickets_table, 'user_id');
+    $has_customer_id = hck_column_exists($tickets_table, 'customer_id');
+
+    if ($user_id) {
+        $owner_where = hck_get_ticket_customer_owner_where_sql($user_id);
+        if (!is_email($email)) return $owner_where;
+
+        if ($has_user_id && $has_customer_id) {
+            return $wpdb->prepare(
+                "({$owner_where} OR ((COALESCE(user_id,0)=0 AND COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s)))",
+                $email
+            );
+        }
+        if ($has_user_id) {
+            return $wpdb->prepare(
+                "({$owner_where} OR ((COALESCE(user_id,0)=0) AND LOWER(customer_email)=LOWER(%s)))",
+                $email
+            );
+        }
+        if ($has_customer_id) {
+            return $wpdb->prepare(
+                "({$owner_where} OR ((COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s)))",
+                $email
+            );
+        }
+        return '1=0';
+    }
+
+    if (!is_email($email)) return '1=0';
+    if ($has_user_id && $has_customer_id) {
+        return $wpdb->prepare(
+            '((COALESCE(user_id,0)=0 AND COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s))',
+            $email
+        );
+    }
+    if ($has_user_id) {
+        return $wpdb->prepare(
+            '((COALESCE(user_id,0)=0) AND LOWER(customer_email)=LOWER(%s))',
+            $email
+        );
+    }
+    if ($has_customer_id) {
+        return $wpdb->prepare(
+            '((COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s))',
+            $email
+        );
+    }
+    return '1=0';
+}
+
 function hck_get_user_stats($user_id) {
     global $wpdb;
     $t = $wpdb->prefix . 'hck_tickets';
-    
-    // Handle both user_id and customer_id columns
-    $col = hck_column_exists($t, 'user_id') ? 'user_id' : 'customer_id';
-    
-    $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT status, COUNT(*) as cnt FROM $t WHERE $col = %d GROUP BY status",
-        $user_id
-    ));
+    $owner_where = hck_get_ticket_customer_owner_where_sql($user_id);
+
+    $rows = $wpdb->get_results(
+        "SELECT status, COUNT(*) as cnt FROM $t WHERE $owner_where GROUP BY status"
+    );
     
     $stats = array('total' => 0, 'open' => 0, 'in_progress' => 0, 'awaiting_reply' => 0, 'resolved' => 0, 'closed' => 0);
     foreach ($rows as $r) {

@@ -8,6 +8,8 @@ const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 const ajax = read('helpcenter-hck-platform/hck-ticket/hck-ajax.php');
 const phase2 = read('helpcenter-hck-platform/hck-ticket/hck-phase2.php');
 const core = read('helpcenter-hck-platform/hck-ticket/hck-core.php');
+const integration = read('helpcenter-hck-platform/hck-ticket/hck-integration.php');
+const emails = read('helpcenter-hck-platform/hck-ticket/hck-emails.php');
 
 function body(source, name) {
   const start = source.indexOf(`function ${name}(`);
@@ -86,7 +88,8 @@ assert.match(ticketAccess, /if \(hck_get_ticket_user_id\(\$ticket\)===\$user_id\
 
 const staffRead = body(core, 'hck_user_can_view_staff_tickets');
 assert.match(staffRead, /hck_is_supervisor_user\(\$user_id\)/, 'staff read helper includes supervisors');
-assert.match(staffRead, /user_can\(\$user_id,'hck_view_tickets'\) && !user_can\(\$user_id,'hc_agent_portal_access'\)/, 'staff read helper includes only browse-only users, not ordinary HelpCenter agents');
+assert.match(staffRead, /user_can\(\$user_id,'hck_view_tickets'\)/, 'staff read helper includes the explicit HCK browse-only grant');
+assert.doesNotMatch(staffRead, /hc_agent_portal_access/, 'HelpCenter portal membership does not suppress explicit HCK read-only access');
 assert.match(body(core, 'hck_user_can_view_staff_ticket'), /hck_user_can_view_staff_tickets\(\$user_id\)/, 'ticket-specific staff visibility starts with the global staff reader grant');
 assert.doesNotMatch(body(core, 'hck_user_can_handle_ticket'), /hck_user_can_view_staff_tickets/,
   'browse-only ticket visibility cannot grant reply/handling permission');
@@ -102,4 +105,99 @@ assert.match(internalNoteAuthorization, /hck_user_can_view_staff_ticket\(\$ticke
 assert.doesNotMatch(internalNoteAuthorization, /hck_user_can_access_ticket\(\$ticket\)/,
   'customer ownership alone cannot reopen private-note edit/delete controls');
 
-console.log('PASS: HCK ticket authorization, merged-ticket immutability, read-only access and independent reopen capacity');
+
+const customerTickets = read('helpcenter-hck-platform/hck-ticket/customer/my-tickets.php');
+const customerDashboard = read('helpcenter-hck-platform/hck-ticket/customer/dashboard.php');
+const customerOwnerQuery = body(core, 'hck_get_ticket_customer_owner_where_sql');
+assert.match(customerOwnerQuery, /hck_column_exists\(\$tickets_table, 'user_id'\)/,
+  'customer owner query detects the canonical user_id column');
+assert.match(customerOwnerQuery, /hck_column_exists\(\$tickets_table, 'customer_id'\)/,
+  'customer owner query supports the legacy customer_id column');
+assert.match(customerOwnerQuery, /user_id=%d OR \(\(user_id IS NULL OR user_id=0\) AND customer_id=%d\)/,
+  'legacy customer_id is used only when the canonical user_id is empty');
+assert.match(customerOwnerQuery, /if \(\$has_user_id\) return \$wpdb->prepare\('user_id=%d'/,
+  'schemas without customer_id continue to use user_id');
+assert.match(customerOwnerQuery, /if \(\$has_customer_id\) return \$wpdb->prepare\('customer_id=%d'/,
+  'schemas without user_id continue to use customer_id');
+assert.match(customerOwnerQuery, /return '1=0'/,
+  'unknown ticket ownership schema fails closed instead of widening customer visibility');
+assert.match(body(core, 'hck_get_user_stats'), /hck_get_ticket_customer_owner_where_sql\(\$user_id\)/,
+  'customer status counts use the same canonical/fallback ownership predicate');
+assert.doesNotMatch(body(core, 'hck_get_user_stats'), /\$col\s*=\s*hck_column_exists/,
+  'customer status counts do not ignore legacy customer_id rows when user_id exists');
+assert.match(customerTickets, /hck_get_ticket_customer_owner_where_sql\(\$user_id\)/,
+  'My Tickets list includes legacy rows owned through customer_id when user_id is empty');
+assert.doesNotMatch(customerTickets, /\$col\s*=\s*hck_column_exists/,
+  'My Tickets does not choose only one available ownership column');
+assert.match(customerDashboard, /hck_get_ticket_customer_owner_where_sql\(\$user_id\)/,
+  'customer dashboard recent tickets use the same owner predicate');
+assert.doesNotMatch(customerDashboard, /\$col\s*=\s*hck_column_exists/,
+  'customer dashboard does not silently omit legacy customer_id-owned tickets');
+assert.doesNotMatch(customerDashboard, /\$wpdb->prepare\s*\(/,
+  'customer dashboard does not call prepare without placeholders after using the prepared owner predicate');
+
+
+const adminTicketView = read('helpcenter-hck-platform/hck-ticket/admin/ticket-view.php');
+const adminCustomerView = read('helpcenter-hck-platform/hck-ticket/admin/customer-view.php');
+const historyOwner = body(core, 'hck_get_ticket_customer_history_where_sql');
+assert.match(historyOwner, /hck_get_ticket_customer_owner_where_sql\(\$user_id\)/,
+  'staff customer history starts from the canonical user/legacy customer owner predicate');
+assert.match(historyOwner, /COALESCE\(user_id,0\)=0 AND COALESCE\(customer_id,0\)=0/,
+  'email fallback is restricted to HCK tickets with neither account ID linked');
+assert.match(historyOwner, /LOWER\(customer_email\)=LOWER\(%s\)/,
+  'unlinked guest HCK history is matched by case-insensitive exact email');
+assert.match(adminTicketView, /hck_get_ticket_customer_history_where_sql\(\$history_user_id,\$history_email\)/,
+  'ticket detail uses the shared canonical owner rule for its customer history panel');
+assert.doesNotMatch(adminTicketView, /user_id=%d OR customer_id=%d OR customer_email=%s/,
+  'ticket detail cannot mix a different linked account through an email OR clause');
+assert.match(adminTicketView, /COALESCE\(user_id,0\)=0 AND LOWER\(visitor_email\)=LOWER\(%s\)/,
+  'HelpCenter chat history uses email only for conversations with no linked account');
+assert.match(adminCustomerView, /hck_get_ticket_customer_history_where_sql\(\$uid,\$email\)/,
+  'Customer 360 uses the same owner precedence as ticket detail');
+assert.doesNotMatch(adminCustomerView, /user_id=%d OR customer_id=%d OR \(\(\s*COALESCE/,
+  'Customer 360 does not treat a conflicting customer_id as an alternative owner');
+assert.match(adminCustomerView, /\$tickets = \$wpdb->get_results\(\$ticket_query\)/,
+  'Customer 360 executes the shared already-prepared identity predicate without re-preparing it');
+
+
+const notesStart = adminCustomerView.indexOf("$notes_table =");
+const notesEnd = adminCustomerView.indexOf("$proxy_audit =", notesStart);
+const customerNotesSection = adminCustomerView.slice(notesStart, notesEnd);
+assert.ok(!adminCustomerView.includes('$identity_args'),
+  'Customer 360 summary queries do not reference the removed identity_args variable');
+assert.ok(adminCustomerView.includes('$wpdb->get_var("SELECT COUNT(*) FROM {$tickets_table} WHERE {$identity_sql}")'),
+  'Customer 360 count uses the already-prepared identity predicate directly');
+assert.ok(adminCustomerView.includes('$wpdb->get_results("SELECT status,COUNT(*) AS cnt FROM {$tickets_table} WHERE {$identity_sql} GROUP BY status")'),
+  'Customer 360 status counts use the same already-prepared identity predicate');
+assert.ok(adminCustomerView.includes('hck_get_ticket_customer_history_where_sql($uid,$email)'),
+  'Customer 360 uses the central account-first ownership predicate');
+assert.ok(customerNotesSection.includes('WHERE customer_user_id=%d OR (customer_user_id=0 AND LOWER(customer_email)=LOWER(%s))'),
+  'registered-customer notes include their own notes plus only unlinked guest notes with the same email');
+assert.ok(customerNotesSection.includes('WHERE customer_user_id=0 AND LOWER(customer_email)=LOWER(%s)'),
+  'email fallback for guest notes remains limited to notes without a linked customer account');
+const customerNoteWriter = body(ajax, 'hck_ajax_add_customer_note');
+assert.ok(customerNoteWriter.includes('$customer_uid = hck_get_ticket_user_id($ticket);'),
+  'customer notes bind to canonical ticket ownership, including legacy customer_id ownership');
+assert.ok(customerNoteWriter.includes("'customer_user_id'=>$customer_uid,'customer_email'=>$email"),
+  'new customer notes persist the canonical customer ID with the ticket email');
+
+const createGuestLinkStart = integration.indexOf('public static function create_guest_access_link(');
+const createGuestLinkEnd = integration.indexOf('\n    private static function create_guest_claim(', createGuestLinkStart);
+const createGuestLink = integration.slice(createGuestLinkStart, createGuestLinkEnd);
+assert.ok(createGuestLinkStart >= 0 && createGuestLinkEnd > createGuestLinkStart, 'guest link creation method exists');
+assert.match(createGuestLink, /hck_get_ticket_user_id\(\$ticket\)>0/, 'guest OTP links are never created for registered or deleted-account ticket owners, including legacy customer_id rows');
+assert.match(createGuestLink, /!empty\(\$ticket->merged_into\)/, 'guest OTP links are never created for merged source tickets');
+assert.match(createGuestLink, /strtolower\(sanitize_email\(\(string\)\(\$ticket->customer_email\?\?''\)\)\)!==strtolower\(\$email\)/, 'guest OTP links must target the ticket’s exact stored email address');
+assert.match(integration, /if \(!\$locked \|\| hck_get_ticket_user_id\(\$locked\)>0 \|\| !empty\(\$locked->merged_into\)\)/, 'resend access uses canonical user_id/customer_id ownership rather than user_id alone');
+assert.match(adminTicketView, /if \(\$can_handle && hck_get_ticket_user_id\(\$ticket\) <= 0 && !empty\(\$ticket->customer_email\)\)/, 'staff resend access control also hides the action for legacy-linked and deleted-account owners');
+
+const emailTagsStart = emails.indexOf('function hck_email_build_tags(');
+const emailTagsEnd = emails.indexOf('\n}', emailTagsStart) + 2;
+const emailTags = emails.slice(emailTagsStart, emailTagsEnd);
+assert.match(emailTags, /\$ticket_url = \(\$ticket_owner_id > 0 && !\$user\) \? '' : hck_customer_url/, 'emails do not expose a customer portal URL when the historical account owner no longer exists');
+assert.equal((emails.match(/\$is_guest = hck_get_ticket_user_id\(\$ticket\) <= 0;/g) || []).length, 4, 'new-ticket, reply, resolved and closed notifications classify guests from canonical ticket ownership');
+assert.doesNotMatch(emails, /if \(!\$user && class_exists\('HCK_HelpCenter_Integration'\)\)/, 'a missing WordPress account is not mistaken for an unclaimed guest ticket');
+assert.match(phase2, /\$target_owner_id <= 0 && class_exists\('HCK_HelpCenter_Integration'\)/, 'merge notification creates a new guest link only for genuinely guest-owned destination tickets');
+assert.match(phase2, /\$ticket_owner_id <= 0 && class_exists\('HCK_HelpCenter_Integration'\)/, 'reopen notification creates a guest link only for genuinely guest-owned tickets');
+
+console.log('PASS: HCK ownership, guest-token lifecycle, merged-ticket immutability, read-only access and independent reopen capacity');

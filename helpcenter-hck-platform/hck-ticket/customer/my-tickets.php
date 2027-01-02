@@ -4,7 +4,7 @@ if (!defined('ABSPATH')) exit;
 global $wpdb;
 $user_id = get_current_user_id();
 $t = $wpdb->prefix . 'hck_tickets';
-$col = hck_column_exists($t, 'user_id') ? 'user_id' : 'customer_id';
+$owner_where = hck_get_ticket_customer_owner_where_sql($user_id);
 
 $status_filter = isset($_GET['status']) ? sanitize_text_field($_GET['status']) : '';
 $search        = isset($_GET['q']) ? sanitize_text_field($_GET['q']) : '';
@@ -12,7 +12,7 @@ $paged         = isset($_GET['pg']) ? max(1, intval($_GET['pg'])) : 1;
 $per_page      = 15;
 $offset        = ($paged - 1) * $per_page;
 
-$where = array($wpdb->prepare("$col = %d", $user_id));
+$where = array($owner_where);
 if ($status_filter) $where[] = $wpdb->prepare("status = %s", $status_filter);
 if ($search) {
     $like = '%' . $wpdb->esc_like($search) . '%';

@@ -70,7 +70,7 @@ vm.runInNewContext(definitions + '\nglobalThis.__tabApi = { names: names, panelI
 
 const api = context.__tabApi;
 const expectedKeys = [
-  'overview', 'tickets', 'agents', 'agent-details', 'workload', 'performance',
+  'overview', 'tickets', 'workload', 'performance',
   'sla', 'configuration', 'bot', 'indexing', 'training', 'ai-analytics',
   'kb-health', 'history', 'quick-replies', 'general'
 ];
@@ -82,6 +82,9 @@ for (const key of expectedKeys) {
   assert.ok(source.includes('data-ops-tab="' + key + '"'),
     'navigation control exists in the template: ' + key);
 }
+
+
+assert.ok(!source.includes('data-ops-tab="agents"') && !source.includes('data-ops-tab="agent-details"'), 'agent management navigation is owned by the separate Control Panel');
 
 const allPanels = new Map();
 const panels = expectedKeys.map(key => {

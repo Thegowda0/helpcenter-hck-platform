@@ -79,11 +79,14 @@ assert.match(presence, /HC_Live_Support::dispatch_queue\(\)/,
 assert.match(presence, /\} elseif\(\$state && class_exists\('HC_Live_Support'\)\) \{[\s\S]{0,450}\$waiting_id=\$wpdb->get_var\([\s\S]{0,350}if\(\$waiting_id\) HC_Live_Support::dispatch_queue\(\);/,
   'ordinary heartbeats only invoke the HelpCenter dispatcher when a non-empty unassigned queue probe finds work');
 
-const manage = method(portal, 'public static function manage_agent()', 'public static function agent_directory(');
-assert.match(manage, /if \(\$on\) \{[\s\S]{0,300}HC_Live_Support::dispatch_queue\(\)[\s\S]{0,250}hck_dispatch_unassigned_tickets\(20, 'admin_availability_enable'\)/,
-  'supervisor enabling an agent wakes both independent product queues');
+const manage = method(portal, 'public static function manage_agent_account(', 'public static function manage_agent()');
+assert.match(manage, /if \(\$on\) \{[\s\S]{0,500}HC_Live_Support::dispatch_queue\(\)[\s\S]{0,350}hck_dispatch_unassigned_tickets\(20, 'admin_availability_enable'\)/,
+  'supervisor enabling an agent through the shared service wakes both independent product queues');
 assert.match(manage, /publish_agent_event\(\$id, 'agent\.presence'/,
   'supervisor availability changes publish the shared presence event');
+const legacyManage = method(portal, 'public static function manage_agent()', 'public static function get_agent_directory_data(');
+assert.match(legacyManage, /self::manage_agent_account\(\$id, \$task, \$_POST, get_current_user_id\(\)\)/,
+  'legacy supervisor AJAX endpoint delegates availability changes to the shared management service');
 
 const legacyPresence = method(live, 'public static function support_presence()', 'public static function can_manage(');
 assert.match(legacyPresence, /\$manual_toggle && \$available[\s\S]{0,180}hck_dispatch_unassigned_tickets\(20, 'legacy_presence_enable'\)/,

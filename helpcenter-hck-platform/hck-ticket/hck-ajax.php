@@ -373,6 +373,9 @@ function hck_ajax_create_ticket() {
     $attachments_saved = hck_attach_uploads($ticket_id, $message_id, $user_id, true, true, $new_upload_paths);
     if (is_wp_error($attachments_saved)) {
         $wpdb->query('ROLLBACK');
+        foreach ($new_upload_paths as $new_upload_path) {
+            hck_cleanup_failed_agent_upload_file($new_upload_path);
+        }
         $error_data = $attachments_saved->get_error_data();
         $http_status = is_array($error_data) && !empty($error_data['status']) ? absint($error_data['status']) : 400;
         wp_send_json_error(array('message' => $attachments_saved->get_error_message()), $http_status);
@@ -546,12 +549,11 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
 
 function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false, $strict = false, &$rollback_paths = null) {
     global $wpdb;
-    $created_paths = array();
-    $created_ids = array();
     if (!is_array($rollback_paths)) $rollback_paths = array();
-    $upload_failure = function($message, $status = 400) use (&$created_paths, &$created_ids, $wpdb, $strict) {
-        foreach ($created_ids as $created_id) $wpdb->delete($wpdb->prefix.'hck_ticket_attachments',array('id'=>(int)$created_id),array('%d'));
-        foreach ($created_paths as $created_path) hck_cleanup_failed_agent_upload_file($created_path);
+    $upload_failure = function($message, $status = 400) use ($strict) {
+        // The caller owns the surrounding ticket/reply transaction. Do not
+        // delete rows or physical files here: the caller must roll back first,
+        // then run reference-aware storage cleanup against the final DB state.
         return $strict ? new WP_Error('hck_agent_attachment_upload_failed',(string)$message,array('status'=>(int)$status)) : false;
     };
 
@@ -559,6 +561,20 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
     $message_id = (int) $message_id;
     $user_id = (int) $user_id;
     $att_table = $wpdb->prefix . 'hck_ticket_attachments';
+
+    // When live mirroring is enabled, attachment rows and their durable D1
+    // outbox snapshots must commit together. A failed enqueue aborts the
+    // caller's ticket/reply transaction; MySQL-only installs remain unchanged.
+    $enqueue_attachment = function($attachment_id) {
+        if (!function_exists('hck_cf_live_is_enabled') || !hck_cf_live_is_enabled()) return true;
+        if (!function_exists('hck_cf_live_enqueue_record')) {
+            if (function_exists('hck_cf_live_disable_reads_after_enqueue_failure')) {
+                hck_cf_live_disable_reads_after_enqueue_failure('hck_attachment',(int)$attachment_id,'Attachment mirror enqueue helper is unavailable');
+            }
+            return false;
+        }
+        return hck_cf_live_enqueue_record('hck_attachment',(int)$attachment_id) !== false;
+    };
 
     // Link only uploads belonging to this uploader and the correct
     // upload context. In strict mode every submitted attachment ID must be
@@ -613,8 +629,8 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                 }
 
                 if ($attached === 1) {
-                    if (function_exists('hck_cf_live_enqueue_record')) {
-                        hck_cf_live_enqueue_record('hck_attachment', $att_id);
+                    if (!$enqueue_attachment($att_id)) {
+                        return $upload_failure('The attachment could not be queued for ticket synchronisation. Please retry.',503);
                     }
                 } elseif ($strict) {
                     return $upload_failure('One or more selected attachments could not be linked to this ticket. Please select the files again.');
@@ -660,7 +676,6 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                 continue;
             }
             if (!empty($up['file_path'])) {
-                $created_paths[] = (string)$up['file_path'];
                 $rollback_paths[] = (string)$up['file_path'];
             }
             $inserted = $wpdb->insert($att_table, array(
@@ -674,8 +689,9 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                     'created_at'  => current_time('mysql'),
                 ));
             if ($inserted) {
-                $created_ids[] = (int)$wpdb->insert_id;
-                if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', (int) $wpdb->insert_id);
+                if (!$enqueue_attachment((int)$wpdb->insert_id)) {
+                    return $upload_failure('The attachment could not be queued for ticket synchronisation. Please retry.',503);
+                }
             } else {
                 $failure = 'The uploaded file could not be linked to this ticket. Please retry.';
                 if ($strict) return $upload_failure($failure);
@@ -1454,6 +1470,9 @@ function hck_ajax_send_reply() {
     $attachments_saved = hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true, $new_upload_paths);
     if (is_wp_error($attachments_saved)) {
         $wpdb->query('ROLLBACK');
+        foreach ($new_upload_paths as $new_upload_path) {
+            hck_cleanup_failed_agent_upload_file($new_upload_path);
+        }
         $error_data = $attachments_saved->get_error_data();
         $http_status = is_array($error_data) && !empty($error_data['status']) ? absint($error_data['status']) : 400;
         wp_send_json_error(array('message'=>$attachments_saved->get_error_message()),$http_status);

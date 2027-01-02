@@ -38,6 +38,8 @@ class HC_Rewrite {
         // ============================================
         // ADMIN
         // ============================================
+        add_rewrite_rule('^control-panel/?$', 'index.php?hc_page=control-panel', 'top');
+        add_rewrite_rule('^control-panel/([a-z0-9-]+(?:\/[a-z0-9-]+)*)/?$', 'index.php?hc_page=control-panel&hc_control_panel_route=$matches[1]', 'top');
         add_rewrite_rule('^support-operations/([a-z0-9-]+(?:\/[a-z0-9-]+)?)/?$', 'index.php?hc_page=support-operations-console&hc_ops_section=$matches[1]', 'top');
         add_rewrite_rule('^support-operations/?$', 'index.php?hc_page=support-operations-console', 'top');
         add_rewrite_rule('^helpcenter/admin/?$', 'index.php?hc_page=admin-dashboard', 'top');
@@ -73,9 +75,9 @@ class HC_Rewrite {
         add_rewrite_rule('^helpcenter/admin/web-push/?$', 'index.php?hc_page=admin-web-push', 'top');
 
         // Flush rewrite rules once after the corrective release adds or changes routes.
-        if (get_option('hc_support_command_rewrite_version') !== '0.2.73') {
+        if (get_option('hc_support_command_rewrite_version') !== 'control-panel-shell-1') {
             flush_rewrite_rules(false);
-            update_option('hc_support_command_rewrite_version', '0.2.73', false);
+            update_option('hc_support_command_rewrite_version', 'control-panel-shell-1', false);
         }
 
         // Fallback
@@ -96,6 +98,7 @@ class HC_Rewrite {
         $vars[] = 'hc_hub';
         $vars[] = 'hc_settings_section';
         $vars[] = 'hc_ops_section';
+        $vars[] = 'hc_control_panel_route';
         return $vars;
     }
 }

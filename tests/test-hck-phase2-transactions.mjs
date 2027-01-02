@@ -24,9 +24,18 @@ function transactionChecks(fn, label) {
 const merge = body('hck_phase2_merge_tickets');
 transactionChecks(merge, 'Ticket merge');
 assert.ok(merge.includes('FOR UPDATE'), 'merge locks both ticket rows');
-assert.ok(merge.includes('hck_phase2_tables_are_transactional') && merge.includes('hck_ticket_attachments') && merge.includes('hck_ticket_reopen_requests'), 'merge checks InnoDB on all ticket, transcript, attachment, log and reopen tables before starting the transaction');
+assert.ok(merge.includes('hck_phase2_tables_are_transactional') && merge.includes('hck_ticket_attachments') && merge.includes('hck_ticket_reopen_requests') && merge.includes('hck_guest_access_tokens'), 'merge checks InnoDB on ticket, transcript, attachment, guest-token, reopen and audit tables before starting the transaction');
+const guestTokenLock = merge.indexOf('SELECT id FROM {$guest_tokens_table} WHERE ticket_id=%d AND used_at IS NULL ORDER BY id FOR UPDATE');
+const ticketRowLock = merge.indexOf('SELECT id,merged_into,user_id,customer_id,customer_email FROM {$t}hck_tickets WHERE id IN (%d,%d) ORDER BY id FOR UPDATE');
+assert.ok(guestTokenLock >= 0 && ticketRowLock > guestTokenLock, 'merge locks unused guest tokens before ticket rows, matching the guest-claim lock order');
+assert.ok(merge.includes('UPDATE {$guest_tokens_table} SET used_at=%s WHERE ticket_id=%d AND used_at IS NULL'), 'merge revokes unused one-time links for the source ticket');
+assert.ok(merge.includes('$verify_guest_token_error') && merge.includes('$persisted_guest_token_count !== count($source_guest_token_ids)'), 'ambiguous merge commits verify that every source guest token was revoked');
+assert.ok(!merge.includes('hck_guest_sessions'), 'merge deliberately preserves existing guest sessions so the original ticket remains available as read-only history');
 assert.ok(merge.includes('$source_log_id') && merge.includes('$target_log_id') && merge.includes('$persisted_source_log') && merge.includes('$persisted_target_log'), 'ambiguous merge commits verify both source and destination audit rows');
 assert.ok(merge.includes('ticket_changed'), 'merge rechecks ticket ownership while locked');
+assert.match(merge, /hck_get_ticket_user_id\(\$source\)\s*<=\s*0/,
+  'merge treats legacy customer_id ownership as an account owner rather than an unverified guest');
+
 assert.ok(
   merge.includes('message_read_failed') &&
   merge.includes('attachment_read_failed') &&
@@ -93,5 +102,13 @@ assert.ok(
   !review.includes('hck_add_log('),
   'agent audit log is written transactionally and mirrored after commit'
 );
+
+
+assert.ok(request.includes('hck_get_ticket_user_id($ticket)!==$requester_id'),
+  'reopen request ownership uses the canonical account owner helper, including legacy customer_id rows');
+assert.ok(request.includes('hck_guest_session_ticket_id($ticket_id)===$ticket_id'),
+  'guest reopen requests require the live ticket-scoped guest session');
+assert.ok(request.indexOf('FOR UPDATE') < request.lastIndexOf('hck_get_ticket_user_id($ticket)'),
+  'reopen requests revalidate customer ownership after locking the ticket row');
 
 console.log('PASS: HCK merge and reopen workflows fail closed on transaction/query errors and verify ambiguous commits');

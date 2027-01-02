@@ -133,10 +133,76 @@ class HC_Agent_Portal {
         if (!class_exists('HC_Core')) {
             wp_send_json_error(array('message' => 'HelpCenter settings are unavailable.'), 500);
         }
-        HC_Core::update_setting('hc_ai_support_agent_ids', implode(',', $ids));
+        global $wpdb;
+        $settings_table=$wpdb->prefix.'hc_settings';
+        $setting_key='hc_ai_support_agent_ids';
+        $new_value=implode(',',$ids);
+
+        // Read the previous allow-list before changing it. Removing a custom
+        // HelpCenter staff grant must trigger the same durable work-release
+        // reconciliation as removing the account's WordPress capability.
+        $wpdb->last_error='';
+        $previous_raw=$wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$settings_table} WHERE setting_key=%s",
+            $setting_key
+        ));
+        if (!empty($wpdb->last_error)) {
+            wp_send_json_error(array('message'=>'The current HelpCenter staff eligibility could not be read. No changes were saved.'),500);
+        }
+        $previous_ids=array_values(array_unique(array_filter(array_map(
+            'absint',preg_split('/[,;\\s]+/',(string)$previous_raw)
+        ))));
+
+        $wpdb->last_error='';
+        if ($previous_raw===null) {
+            $saved=$wpdb->insert($settings_table,array(
+                'setting_key'=>$setting_key,
+                'setting_value'=>$new_value
+            ),array('%s','%s'));
+        } else {
+            $saved=$wpdb->update(
+                $settings_table,
+                array('setting_value'=>$new_value),
+                array('setting_key'=>$setting_key),
+                array('%s'),
+                array('%s')
+            );
+        }
+        if ($saved===false || !empty($wpdb->last_error)) {
+            wp_send_json_error(array('message'=>'HelpCenter staff eligibility could not be saved.'),500);
+        }
+
+        $wpdb->last_error='';
+        $verified_value=$wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$settings_table} WHERE setting_key=%s",
+            $setting_key
+        ));
+        if (!empty($wpdb->last_error) || (string)$verified_value!==$new_value) {
+            wp_send_json_error(array('message'=>'The saved HelpCenter staff eligibility could not be verified. Retry the save before relying on the new list.'),500);
+        }
+
+        // The settings change is already durable before reconciliation is
+        // queued, so the worker can only observe the new permission decision.
+        $removed_ids=array_values(array_diff($previous_ids,$ids));
+        $queue_failed=array();
+        foreach ($removed_ids as $removed_user_id) {
+            if (!self::queue_agent_access_reconcile($removed_user_id)) {
+                $queue_failed[]=(int)$removed_user_id;
+            }
+        }
+        if ($queue_failed) {
+            error_log('[HelpCenter Agent Access] Eligibility was saved, but access reconciliation could not be queued for accounts: '.implode(',',$queue_failed));
+            wp_send_json_error(array(
+                'message'=>'Eligibility was saved, but existing HelpCenter work could not be queued for cleanup for every removed account. Retry after restoring transactional WordPress options storage.',
+                'reconciliation_pending'=>false,
+                'accounts_requiring_reconciliation'=>$queue_failed,
+            ),503);
+        }
+
         wp_send_json_success(array(
             'message' => 'HelpCenter agent eligibility saved.',
             'selected_additional_users' => count($ids),
+            'removed_staff_reconciliation_queued' => count($removed_ids),
         ));
     }
 
@@ -2585,7 +2651,10 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
         <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script><script data-cfasync="false">const HCAG={ajax:<?php echo wp_json_encode($ajax); ?>,nonce:<?php echo wp_json_encode($nonce); ?>,hckNonce:<?php echo wp_json_encode($hck_nonce); ?>,agentName:<?php echo wp_json_encode($u->display_name?:$u->user_login); ?>,agentBase:<?php echo wp_json_encode(home_url('/support-agent/')); ?>,route:{ticket:<?php echo (int)$route_ticket; ?>,tab:<?php echo wp_json_encode($route_tab); ?>,view:<?php echo wp_json_encode($route_view); ?>},quickReplies:<?php echo wp_json_encode(self::quick_reply_templates()); ?>,maxFiles:<?php echo (int)max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3')))); ?>,currentUserId:<?php echo (int)get_current_user_id(); ?>,initialAvailable:<?php echo $initial_available?'true':'false'; ?>,alertsEnabled:<?php echo HC_Core::get_setting('hc_ai_support_notifications_enabled','1')==='1'?'true':'false'; ?>,browserAlertsEnabled:<?php echo HC_Core::get_setting('hc_ai_support_browser_notifications','1')==='1'?'true':'false'; ?>,alertSound:<?php echo wp_json_encode(HC_Core::get_setting('hc_ai_support_alert_sound','urgent')); ?>,alertVolume:<?php echo (float)max(0.2,min(1,(float)HC_Core::get_setting('hc_ai_support_alert_volume','0.9'))); ?>,alertSoundUrl:<?php echo wp_json_encode(esc_url(get_option('hc_ai_support_alert_sound_upload_url',''))); ?>};</script><script data-cfasync="false">
         (()=>{
  const $=s=>document.querySelector(s),layout=$('#layout');
- function agentRouteUrl(options={}){
+ if(window.location.hash.toLowerCase()==='#hc-ai-tab-knowledge'){
+  window.history.replaceState(window.history.state,document.title,window.location.pathname+window.location.search);
+ }
+function agentRouteUrl(options={}){
   const base=new URL(HCAG.agentBase||'/support-agent/',window.location.origin);
   if(options.ticket)return new URL('ticket/'+Number(options.ticket)+'/',base);
   if(options.view==='profile')return new URL('profile/',base);
@@ -4267,61 +4336,166 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('password'=>wp_generate_password(24,true,true)));
     }
 
-    public static function create_agent() {
-        if (!self::supervisor() || !check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
-        $name=sanitize_text_field(wp_unslash($_POST['name']??''));
-        $email=sanitize_email(wp_unslash($_POST['email']??''));
-        $login=sanitize_user(wp_unslash($_POST['login']??''));
-        $login_auto=!empty($_POST['login_auto']);
+    /**
+     * Create a dedicated support-agent account and persist its mandatory manager.
+     * Shared by the legacy endpoint and the server-rendered Control Panel.
+     */
+    public static function create_support_agent_account($input, $actor_id = 0) {
+        $input = is_array($input) ? $input : array();
+        $actor_id = absint($actor_id);
+
+        $name = sanitize_text_field(wp_unslash($input['name'] ?? ''));
+        $email = sanitize_email(wp_unslash($input['email'] ?? ''));
+        $login = sanitize_user(wp_unslash($input['login'] ?? ''));
+        $login_auto = !empty($input['login_auto']);
         if (!$login) {
-            $base=sanitize_user(strtolower(remove_accents($name ?: (strstr($email,'@',true) ?: 'agent'))),true);
-            $base=trim(preg_replace('/[^a-z0-9._-]+/','.', $base),'.-_');
-            if (!$base) $base='agent';
-            $login=$base; $n=1; while(username_exists($login)) { $login=$base.'.'.$n; $n++; }
-        } elseif ($login_auto && username_exists($login)) { $base=$login; $n=1; while(username_exists($login)) { $login=$base.'.'.$n; $n++; } }
-        $mode=sanitize_key($_POST['password_mode']??'auto');
-        if (!in_array($mode,array('auto','manual'),true)) $mode='auto';
-        $pass=$mode==='manual'?(string)wp_unslash($_POST['manual_password']??''):(string)wp_unslash($_POST['password']??'');
-        if ($mode==='auto' && strlen($pass)<12) { $pass=wp_generate_password(24,true,true); }
-        if (!$login||!validate_username($login)||!is_email($email)||strlen($pass)<12||username_exists($login)||email_exists($email)) wp_send_json_error(array('message'=>'Please provide a unique Login ID, valid email and a password of at least 12 characters.'),400);
-        $account_type=sanitize_key($_POST['account_type']??'agent');if(!in_array($account_type,array('agent','manager'),true))$account_type='agent';if($account_type==='manager'&&!current_user_can('manage_options'))wp_send_json_error(array('message'=>'Only a site administrator can create a support-manager account.'),403);$account_role=$account_type==='manager'?'hc_support_manager':'hc_support_agent';
-        $manager_id=absint($_POST['manager_id']??0);
-        if($account_type==='agent'){
-            if(!class_exists('HC_Agent_Team_Management'))wp_send_json_error(array('message'=>'Team management is unavailable. The agent account was not created.'),503);
-            $manager_options=HC_Agent_Team_Management::get_manager_options();$valid_manager_ids=array_map('absint',array_column($manager_options,'id'));
-            if(!$manager_id||!in_array($manager_id,$valid_manager_ids,true))wp_send_json_error(array('message'=>'Select an active manager before creating this agent.'),400);
-        }
-        $id=wp_insert_user(array('user_login'=>$login,'user_email'=>$email,'display_name'=>$name?:$login,'user_pass'=>$pass,'role'=>$account_role));
-        if (is_wp_error($id)) wp_send_json_error(array('message'=>$id->get_error_message()),400);
-        if($account_type==='agent'){
-            $team_assignment=HC_Agent_Team_Management::assign_agent($id,$manager_id,get_current_user_id());
-            if(is_wp_error($team_assignment)){
-                require_once ABSPATH.'wp-admin/includes/user.php';
-                wp_delete_user($id);
-                wp_send_json_error(array('message'=>'The agent account was rolled back because the manager could not be assigned. '.$team_assignment->get_error_message()),400);
+            $base = sanitize_user(strtolower(remove_accents($name ?: (strstr($email, '@', true) ?: 'agent'))), true);
+            $base = trim(preg_replace('/[^a-z0-9._-]+/', '.', $base), '.-_');
+            if (!$base) $base = 'agent';
+            $login = $base;
+            $n = 1;
+            while (username_exists($login)) {
+                $login = $base . '.' . $n;
+                $n++;
+            }
+        } elseif ($login_auto && username_exists($login)) {
+            $base = $login;
+            $n = 1;
+            while (username_exists($login)) {
+                $login = $base . '.' . $n;
+                $n++;
             }
         }
-        // New agents receive an independent HelpCenter conversation limit. HCK
-        // tickets retain their own per-user capacity and default.
-        $default_live_capacity=max(1,min(500,absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity','1'))?:1));
-        $live_capacity=max(1,min(500,absint($_POST['live_capacity']??$default_live_capacity)?:$default_live_capacity));
-        $capacity_saved=false;
-        if(function_exists('hck_sync_agent_helpcenter_capacity')) $capacity_saved=hck_sync_agent_helpcenter_capacity($id,$live_capacity);
-        if(!$capacity_saved){
-            $capacity_map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
-            if(!is_array($capacity_map))$capacity_map=array();
-            $capacity_map[(string)$id]=$live_capacity;
-            HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($capacity_map));
+
+        $mode = sanitize_key(wp_unslash($input['password_mode'] ?? 'auto'));
+        if (!in_array($mode, array('auto', 'manual'), true)) $mode = 'auto';
+        $pass = $mode === 'manual'
+            ? (string) wp_unslash($input['manual_password'] ?? '')
+            : (string) wp_unslash($input['password'] ?? '');
+        if ($mode === 'auto' && strlen($pass) < 12) {
+            $pass = wp_generate_password(24, true, true);
         }
-        // The dedicated role already grants HelpCenter access. Do not also store
-        // the account in the additional-staff allow-list, or a later role revocation
-        // would leave it authorised by this redundant entry.
-        $subject=get_option('hc_escalation_agent_welcome_subject','Your HelpCenter agent account');
-        $body=get_option('hc_escalation_agent_welcome_body',"Hello {name},\n\nYour HelpCenter agent account has been created.\nLogin ID: {login}\nTemporary password: {password}\nAgent portal: {portal}\n\nPlease sign in and change your password if required.");
-        $body=str_replace(array('{name}','{login}','{email}','{password}','{portal}'),array($name?:$login,$login,$email,$pass,home_url('/support-agent/login/')),$body); if(strpos(get_option('hc_escalation_agent_welcome_body',''),'{password}')===false)$body.="\n\nLogin ID: {$login}\nTemporary password: {$pass}";
-        $mail_sent=wp_mail($email,$subject,$body);
-        wp_send_json_success(array('id'=>$id,'login'=>$login,'account_type'=>$account_type,'password_mode'=>$mode,'email_sent'=>(bool)$mail_sent,'message'=>$mail_sent?'Agent account created and login details emailed.':'Agent account created, but the invitation email could not be sent. Please use the password shown below and check SMTP settings.','temporary_password'=>$mode==='auto'?$pass:''));
+
+        if (!$login || !validate_username($login) || !is_email($email)
+            || strlen($pass) < 12 || username_exists($login) || email_exists($email)) {
+            return new WP_Error('invalid_agent_account', 'Please provide a unique Login ID, valid email and a password of at least 12 characters.');
+        }
+
+        if (!class_exists('HC_Agent_Team_Management')) {
+            return new WP_Error('team_management_unavailable', 'Team management is unavailable. The agent account was not created.');
+        }
+        $manager_id = absint($input['manager_id'] ?? 0);
+        $manager_options = HC_Agent_Team_Management::get_manager_options();
+        $valid_manager_ids = array_map('absint', array_column($manager_options, 'id'));
+        if (!$manager_id || !in_array($manager_id, $valid_manager_ids, true)) {
+            return new WP_Error('manager_required', 'Select an active manager before creating this agent.');
+        }
+
+        $id = wp_insert_user(array(
+            'user_login' => $login,
+            'user_email' => $email,
+            'display_name' => $name ?: $login,
+            'user_pass' => $pass,
+            'role' => 'hc_support_agent',
+        ));
+        if (is_wp_error($id)) return $id;
+
+        $team_assignment = HC_Agent_Team_Management::assign_agent($id, $manager_id, $actor_id);
+        if (is_wp_error($team_assignment)) {
+            require_once ABSPATH . 'wp-admin/includes/user.php';
+
+            // This account has not been invited or exposed to the support queues.
+            // Its team assignment transaction failed, so there is no support work
+            // to release. Suppress only our normal pre-delete force-logout hook;
+            // leave all other WordPress deletion hooks intact.
+            $pre_delete_callback = array(__CLASS__, 'handle_pre_delete_user');
+            $pre_delete_priority = has_action('delete_user', $pre_delete_callback);
+            if ($pre_delete_priority !== false) {
+                remove_action('delete_user', $pre_delete_callback, $pre_delete_priority);
+            }
+            try {
+                $deleted = wp_delete_user($id);
+            } finally {
+                if ($pre_delete_priority !== false) {
+                    add_action('delete_user', $pre_delete_callback, (int) $pre_delete_priority, 3);
+                }
+            }
+
+            if (get_userdata($id)) {
+                error_log('[HelpCenter Agent Lifecycle] Unpublished agent account #' . absint($id) . ' could not be removed after manager assignment failed: ' . $team_assignment->get_error_message());
+                return new WP_Error(
+                    'agent_manager_assignment_cleanup_incomplete',
+                    'Manager assignment failed and WordPress could not remove the unpublished agent account #' . absint($id) . '. The account was not invited; delete it manually after resolving the WordPress deletion error. ' . $team_assignment->get_error_message()
+                );
+            }
+
+            return new WP_Error(
+                'agent_manager_assignment_failed',
+                'The unpublished agent account was removed because the manager could not be assigned. ' . $team_assignment->get_error_message()
+            );
+        }
+
+        // New agents inherit their manager's team defaults, then the global
+        // product default. Save an individual HelpCenter override only when the
+        // account-creation form explicitly supplied one.
+        $live_capacity_raw = (isset($input['live_capacity']) && !is_array($input['live_capacity']))
+            ? trim((string) wp_unslash($input['live_capacity']))
+            : '';
+        if ($live_capacity_raw !== '') {
+            $live_capacity = max(1, min(500, absint($live_capacity_raw)));
+            $capacity_saved = false;
+            if (function_exists('hck_sync_agent_helpcenter_capacity')) {
+                $capacity_saved = hck_sync_agent_helpcenter_capacity($id, $live_capacity);
+            }
+            if (!$capacity_saved) {
+                $capacity_map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+                if (!is_array($capacity_map)) $capacity_map = array();
+                $capacity_map[(string) $id] = $live_capacity;
+                HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($capacity_map));
+            }
+        }
+
+        // The dedicated role grants HelpCenter access; do not add this account
+        // to the separate staff allow-list as well.
+        $subject = get_option('hc_escalation_agent_welcome_subject', 'Your HelpCenter agent account');
+        $body = get_option(
+            'hc_escalation_agent_welcome_body',
+            "Hello {name},\n\nYour HelpCenter agent account has been created.\nLogin ID: {login}\nTemporary password: {password}\nAgent portal: {portal}\n\nPlease sign in and change your password if required."
+        );
+        $body = str_replace(
+            array('{name}', '{login}', '{email}', '{password}', '{portal}'),
+            array($name ?: $login, $login, $email, $pass, home_url('/support-agent/login/')),
+            $body
+        );
+        if (strpos(get_option('hc_escalation_agent_welcome_body', ''), '{password}') === false) {
+            $body .= "\n\nLogin ID: {$login}\nTemporary password: {$pass}";
+        }
+        $mail_sent = wp_mail($email, $subject, $body);
+
+        return array(
+            'id' => absint($id),
+            'login' => $login,
+            'account_type' => 'agent',
+            'password_mode' => $mode,
+            'email_sent' => (bool) $mail_sent,
+            'message' => $mail_sent
+                ? 'Agent account created and login details emailed.'
+                : 'Agent account created, but the invitation email could not be sent. Please check SMTP settings.',
+            'temporary_password' => $mode === 'auto' ? $pass : '',
+        );
     }
+
+    public static function create_agent() {
+        if (!self::supervisor() || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message' => 'Administrator permission required.'), 403);
+        }
+        $created = self::create_support_agent_account($_POST, get_current_user_id());
+        if (is_wp_error($created)) {
+            wp_send_json_error(array('message' => $created->get_error_message()), 400);
+        }
+        wp_send_json_success($created);
+    }
+
     /**
      * Force an agent offline, invalidate every WordPress session and return both
      * products' actionable work. Session destruction happens before ticket
@@ -4678,16 +4852,94 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         return empty($wpdb->last_error) && (string)$verified===$clean;
     }
 
+    private static function mutate_pending_account_queue($option_name, $user_id, $enqueue, $expected_token = null) {
+        global $wpdb;
+        $option_name = sanitize_key($option_name);
+        $user_id = absint($user_id);
+        if ($option_name === '' || !$user_id || !self::support_tables_are_transactional(array($wpdb->options))) {
+            error_log('[HelpCenter Agent Lifecycle] Could not update pending account queue; WordPress options storage must support transactions.');
+            return false;
+        }
+
+        // Create the row once outside the transaction. add_option() is safe when
+        // simultaneous requests attempt the same first-time queue creation.
+        add_option($option_name, array(), '', 'no');
+        if ($wpdb->query('START TRANSACTION') === false) {
+            error_log('[HelpCenter Agent Lifecycle] Could not start the pending account queue transaction for ' . $option_name . '.');
+            return false;
+        }
+
+        $wpdb->last_error = '';
+        $raw = $wpdb->get_var($wpdb->prepare(
+            "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s FOR UPDATE",
+            $option_name
+        ));
+        if ($raw === null || !empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Could not lock the pending account queue row for ' . $option_name . '.');
+            return false;
+        }
+        $pending = maybe_unserialize($raw);
+        if (!is_array($pending)) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Pending account queue ' . $option_name . ' contains malformed data and was preserved for repair.');
+            return false;
+        }
+
+        $key = (string) $user_id;
+        if ($enqueue) {
+            // A new token distinguishes a later event for the same account from
+            // the retry snapshot currently being processed.
+            $pending[$key] = function_exists('wp_generate_uuid4') ? wp_generate_uuid4() : (string) microtime(true);
+        } elseif ($expected_token === null || (string) ($pending[$key] ?? '') === (string) $expected_token) {
+            unset($pending[$key], $pending[$user_id]);
+        }
+
+        $serialized = maybe_serialize($pending);
+        $wpdb->last_error = '';
+        $saved = $wpdb->update(
+            $wpdb->options,
+            array('option_value'=>$serialized),
+            array('option_name'=>$option_name),
+            array('%s'),
+            array('%s')
+        );
+        if ($saved === false || !empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Could not save pending account queue ' . $option_name . ': ' . $wpdb->last_error);
+            return false;
+        }
+
+        $wpdb->last_error = '';
+        $verified = $wpdb->get_var($wpdb->prepare(
+            "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",
+            $option_name
+        ));
+        if (!empty($wpdb->last_error) || (string) $verified !== (string) $serialized) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Pending account queue verification failed for ' . $option_name . '.');
+            return false;
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Pending account queue commit failed for ' . $option_name . '.');
+            return false;
+        }
+
+        wp_cache_delete($option_name, 'options');
+        wp_cache_delete('alloptions', 'options');
+        wp_cache_delete('notoptions', 'options');
+        return true;
+    }
+
     private static function queue_agent_access_reconcile($user_id) {
         $user_id=absint($user_id);
-        if (!$user_id) return;
-        $pending=get_option('hc_agent_access_reconcile_pending',array());
-        if (!is_array($pending)) $pending=array();
-        $pending[(string)$user_id]=time();
-        update_option('hc_agent_access_reconcile_pending',$pending,false);
+        if (!$user_id) return false;
+        if (!self::mutate_pending_account_queue('hc_agent_access_reconcile_pending',$user_id,true)) return false;
         if (!wp_next_scheduled('hc_agent_access_reconcile')) {
             wp_schedule_single_event(time()+60,'hc_agent_access_reconcile');
         }
+        return true;
     }
 
     public static function schedule_agent_access_reconcile_retry() {
@@ -4698,16 +4950,17 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function retry_agent_access_reconcile() {
-        $pending=get_option('hc_agent_access_reconcile_pending',array());
+        $option_name='hc_agent_access_reconcile_pending';
+        $pending=get_option($option_name,array());
         if (!is_array($pending) || !$pending) return;
         foreach ($pending as $raw_id=>$queued_at) {
             $user_id=absint($raw_id);
             if (!$user_id || self::reconcile_user_support_access($user_id,'permission_revocation_retry')) {
-                unset($pending[$raw_id]);
+                if ($user_id) self::mutate_pending_account_queue($option_name,$user_id,false,$queued_at);
             }
         }
-        update_option('hc_agent_access_reconcile_pending',$pending,false);
-        if ($pending && !wp_next_scheduled('hc_agent_access_reconcile')) {
+        $remaining=get_option($option_name,array());
+        if (is_array($remaining) && $remaining && !wp_next_scheduled('hc_agent_access_reconcile')) {
             wp_schedule_single_event(time()+300,'hc_agent_access_reconcile');
         }
     }
@@ -4782,15 +5035,21 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                     return false;
                 }
             }
+            // Presence is the shared availability signal used by both product dispatchers.
+            // HelpCenter eligibility already rejects this account after its access is revoked.
+            // Preserve shared presence and the HCK session when HCK access remains, otherwise
+            // the HCK dispatcher would also stop offering new tickets to this HCK-capable agent.
             if ($has_presence || $has_hc_work) {
-                if (self::set_availability_session($user_id,'offline','permission_revoked',true)===false) {
-                    self::queue_agent_access_reconcile($user_id);
-                    return false;
-                }
-                if (class_exists('HC_Realtime')) {
-                    HC_Realtime::publish_agent_event($user_id,'agent.presence',array('available'=>false,'permission_revoked'=>true));
-                }
                 $products[]='helpcenter';
+                if (!$has_hck) {
+                    if (self::set_availability_session($user_id,'offline','permission_revoked',true)===false) {
+                        self::queue_agent_access_reconcile($user_id);
+                        return false;
+                    }
+                    if (class_exists('HC_Realtime')) {
+                        HC_Realtime::publish_agent_event($user_id,'agent.presence',array('available'=>false,'permission_revoked'=>true));
+                    }
+                }
             }
         }
 
@@ -4992,14 +5251,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     private static function queue_deleted_agent_cleanup($user_id) {
         $user_id=absint($user_id);
-        if (!$user_id) return;
-        $pending=get_option('hc_agent_deleted_account_cleanup_pending',array());
-        if (!is_array($pending)) $pending=array();
-        $pending[(string)$user_id]=time();
-        update_option('hc_agent_deleted_account_cleanup_pending',$pending,false);
+        if (!$user_id) return false;
+        if (!self::mutate_pending_account_queue('hc_agent_deleted_account_cleanup_pending',$user_id,true)) return false;
         if (!wp_next_scheduled('hc_agent_cleanup_deleted_accounts')) {
             wp_schedule_single_event(time()+60,'hc_agent_cleanup_deleted_accounts');
         }
+        return true;
     }
 
     public static function schedule_deleted_agent_cleanup_retry() {
@@ -5010,31 +5267,68 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function retry_deleted_agent_cleanup() {
-        $pending=get_option('hc_agent_deleted_account_cleanup_pending',array());
+        $option_name='hc_agent_deleted_account_cleanup_pending';
+        $pending=get_option($option_name,array());
         if (!is_array($pending) || !$pending) return;
         foreach ($pending as $raw_id=>$queued_at) {
             $user_id=absint($raw_id);
             if (!$user_id || self::cleanup_deleted_agent_account($user_id)) {
-                unset($pending[$raw_id]);
+                if ($user_id) self::mutate_pending_account_queue($option_name,$user_id,false,$queued_at);
             }
         }
-        update_option('hc_agent_deleted_account_cleanup_pending',$pending,false);
-        if ($pending && !wp_next_scheduled('hc_agent_cleanup_deleted_accounts')) {
+        $remaining=get_option($option_name,array());
+        if (is_array($remaining) && $remaining && !wp_next_scheduled('hc_agent_cleanup_deleted_accounts')) {
             wp_schedule_single_event(time()+300,'hc_agent_cleanup_deleted_accounts');
         }
     }
 
-    public static function manage_agent() {
-        if (!self::supervisor() || !check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
-        $id=absint($_POST['agent_id']??0);$user=get_user_by('id',$id);
-        if (!$user || !(in_array('hc_support_agent',(array)$user->roles,true) || in_array('hc_support_manager',(array)$user->roles,true))) wp_send_json_error(array('message'=>'Support agent or manager not found.'),404);
-        $is_admin=current_user_can('manage_options');
-        if(!$is_admin && (in_array('hc_support_manager',(array)$user->roles,true) || $id===get_current_user_id())) wp_send_json_error(array('message'=>'Only a site administrator can change another support manager or modify their own support-manager account.'),403);
-        $task=sanitize_key($_POST['task']??'');global $wpdb;$presence=$wpdb->prefix.'hc_ai_support_presence';
-        if ($task==='availability') {
-            $on=absint($_POST['available']??0)?1:0;
-            if (self::set_availability_session($id,$on?'available':'offline','admin') === false) {
-                wp_send_json_error(array('message'=>'Agent availability and session tracking could not be updated.'),500);
+    /**
+     * Shared account-management service used by the classic endpoint and the
+     * server-rendered Control Panel. Team managers may change only their own
+     * direct reports; destructive/account-security actions remain admin-only.
+     */
+    public static function manage_agent_account($id, $task, $input = array(), $actor_id = 0) {
+        $id = absint($id);
+        $task = sanitize_key($task);
+        $input = is_array($input) ? $input : array();
+        $actor_id = absint($actor_id ?: get_current_user_id());
+        $user = $id ? get_userdata($id) : false;
+        if (!$user || !(in_array('hc_support_agent', (array) $user->roles, true)
+            || in_array('hc_support_manager', (array) $user->roles, true)
+            || user_can($user, 'hc_agent_portal_access')
+            || user_can($user, 'hc_manage_ai_escalations')
+            || user_can($user, 'hck_reply_tickets'))) {
+            return new WP_Error('agent_not_found', 'Support agent or manager not found.');
+        }
+
+        $is_admin = current_user_can('manage_options');
+        if (!$is_admin) {
+            if (!self::supervisor()
+                || $id === get_current_user_id()
+                || in_array('hc_support_manager', (array) $user->roles, true)) {
+                return new WP_Error('agent_action_forbidden', 'Only a site administrator can change another manager or modify their own support account.');
+            }
+            if (!class_exists('HC_Agent_Team_Management')) {
+                return new WP_Error('team_management_unavailable', 'Team permissions could not be verified.');
+            }
+            $team = HC_Agent_Team_Management::agents_for_manager(get_current_user_id());
+            $team_ids = array_map('absint', wp_list_pluck((array) $team, 'ID'));
+            if (!in_array($id, $team_ids, true)) {
+                return new WP_Error('agent_outside_manager_team', 'You can manage only agents assigned to your own team.');
+            }
+            if (in_array($task, array('force_logout', 'reset_password', 'rename', 'delete'), true)) {
+                return new WP_Error('administrator_required', 'Only a site administrator can perform this account-security action.');
+            }
+        }
+
+        $task_input = function($key, $default = '') use ($input) {
+            return isset($input[$key]) ? wp_unslash($input[$key]) : $default;
+        };
+
+        if ($task === 'availability') {
+            $on = absint($task_input('available', 0)) ? 1 : 0;
+            if (self::set_availability_session($id, $on ? 'available' : 'offline', 'admin') === false) {
+                return new WP_Error('availability_update_failed', 'Agent availability and session tracking could not be updated.');
             }
             if ($on) {
                 if (class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
@@ -5043,37 +5337,106 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 }
             }
             if (class_exists('HC_Realtime')) {
-                HC_Realtime::publish_agent_event($id, 'agent.presence', array('available'=>(bool) $on));
+                HC_Realtime::publish_agent_event($id, 'agent.presence', array('available' => (bool) $on));
             }
-        } elseif ($task==='capacity') {
-            $cap=max(1,min(500,absint($_POST['capacity']??1)));
+            return array('message' => $on ? 'Agent marked available.' : 'Agent marked offline.');
+        }
+
+        if ($task === 'capacity') {
+            $cap = max(1, min(500, absint($task_input('capacity', 1))));
             if (function_exists('hck_sync_agent_helpcenter_capacity')) {
-                if (!hck_sync_agent_helpcenter_capacity($id,$cap)) wp_send_json_error(array('message'=>'HelpCenter conversation capacity could not be saved.'),500);
+                if (!hck_sync_agent_helpcenter_capacity($id, $cap)) {
+                    return new WP_Error('helpcenter_capacity_failed', 'HelpCenter conversation capacity could not be saved.');
+                }
             } else {
-                $map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
-                if(!is_array($map))$map=array();
-                $map[(string)$id]=$cap;
-                HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($map));
+                $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+                if (!is_array($map)) $map = array();
+                $map[(string) $id] = $cap;
+                HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
             }
-        } elseif ($task==='force_logout') {
-            $released=self::force_logout_agent_account(
+            return array('message' => 'HelpCenter individual capacity override saved.');
+        }
+
+        if ($task === 'reset_capacity') {
+            if (!function_exists('hck_clear_agent_helpcenter_capacity_override')
+                || !hck_clear_agent_helpcenter_capacity_override($id)) {
+                return new WP_Error('helpcenter_capacity_reset_failed', 'The HelpCenter individual override could not be cleared.');
+            }
+            return array('message' => 'HelpCenter capacity now inherits the manager/team default or global default.');
+        }
+
+        if ($task === 'hck_capacity') {
+            if (!function_exists('hck_sync_agent_ticket_capacity')) {
+                return new WP_Error('hck_capacity_unavailable', 'HCK Ticket capacity service is unavailable. No capacity was changed.');
+            }
+            $cap = max(1, min(500, absint($task_input('capacity', 1))));
+            if (!hck_sync_agent_ticket_capacity($id, $cap)) {
+                return new WP_Error('hck_capacity_failed', 'HCK Ticket capacity could not be saved.');
+            }
+            return array('message' => 'HCK Ticket individual capacity override saved.');
+        }
+
+        if ($task === 'reset_hck_capacity') {
+            if (!function_exists('hck_clear_agent_ticket_capacity_override')
+                || !hck_clear_agent_ticket_capacity_override($id)) {
+                return new WP_Error('hck_capacity_reset_failed', 'The HCK Ticket individual override could not be cleared.');
+            }
+            return array('message' => 'HCK Ticket capacity now inherits the manager/team default or global default.');
+        }
+
+        if ($task === 'force_logout') {
+            if (!$is_admin) return new WP_Error('administrator_required', 'Only a site administrator can force logout a support account.');
+            $released = self::force_logout_agent_account(
                 $id,
-                get_current_user_id(),
+                $actor_id,
                 'This ticket was returned to the support queue by an administrator.'
             );
-            if (is_wp_error($released)) wp_send_json_error(array('message'=>$released->get_error_message()),500);
-        } elseif ($task==='reset_password') {
-            $reset=retrieve_password($user->user_login); if(is_wp_error($reset))wp_send_json_error(array('message'=>$reset->get_error_message()),400);
-        } elseif ($task==='rename') {
-            $name=sanitize_text_field(wp_unslash($_POST['name']??''));$email=sanitize_email(wp_unslash($_POST['email']??''));if(!$name||!is_email($email))wp_send_json_error(array('message'=>'Enter a valid name and email.'),400);$result=wp_update_user(array('ID'=>$id,'display_name'=>$name,'user_email'=>$email));if(is_wp_error($result))wp_send_json_error(array('message'=>$result->get_error_message()),400);
-        } else wp_send_json_error(array('message'=>'Unknown agent action.'),400);
-        wp_send_json_success(array('message'=>'Agent details updated.'));
+            if (is_wp_error($released)) return $released;
+            return array('message' => 'Agent logged out and assigned work returned to its product queues.');
+        }
+
+        if ($task === 'reset_password') {
+            if (!$is_admin) return new WP_Error('administrator_required', 'Only a site administrator can reset a support account password.');
+            $reset = retrieve_password($user->user_login);
+            if (is_wp_error($reset)) return $reset;
+            return array('message' => 'Password reset email requested for the agent.');
+        }
+
+        if ($task === 'rename') {
+            if (!$is_admin) return new WP_Error('administrator_required', 'Only a site administrator can edit support account identity details.');
+            $name = sanitize_text_field($task_input('name'));
+            $email = sanitize_email($task_input('email'));
+            if (!$name || !is_email($email)) return new WP_Error('invalid_agent_identity', 'Enter a valid name and email.');
+            $email_owner = email_exists($email);
+            if ($email_owner && (int) $email_owner !== $id) return new WP_Error('agent_email_in_use', 'That email address belongs to another WordPress user.');
+            $result = wp_update_user(array('ID' => $id, 'display_name' => $name, 'user_email' => $email));
+            if (is_wp_error($result)) return $result;
+            return array('message' => 'Support account identity details updated.');
+        }
+
+        return new WP_Error('unknown_agent_action', 'Unknown agent action.');
     }
 
-    public static function agent_directory(){
-        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+    public static function manage_agent() {
+        if (!self::supervisor() || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message' => 'Administrator permission required.'), 403);
+        }
+        $id = absint($_POST['agent_id'] ?? 0);
+        $task = sanitize_key(wp_unslash($_POST['task'] ?? ''));
+        $result = self::manage_agent_account($id, $task, $_POST, get_current_user_id());
+        if (is_wp_error($result)) {
+            wp_send_json_error(array('message' => $result->get_error_message()), 400);
+        }
+        wp_send_json_success(is_array($result) ? $result : array('message' => 'Agent details updated.'));
+    }
+
+    public static function get_agent_directory_data($allowed_agent_ids = null) {
         global $wpdb;
         $agent_ids=self::eligible_support_agent_ids();
+        if (is_array($allowed_agent_ids)) {
+            $allowed_agent_ids = array_values(array_unique(array_filter(array_map('absint', $allowed_agent_ids))));
+            $agent_ids = array_values(array_intersect($agent_ids, $allowed_agent_ids));
+        }
         $users=$agent_ids?get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)):array();
         $presence=$wpdb->prefix.'hc_ai_support_presence';
 
@@ -5085,53 +5448,69 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $ticket_overviews=array();
         foreach($directory_ids as $directory_id){
             $ticket_overviews[$directory_id]=array(
-                'helpcenter'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
-                'hck'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0)
+                'helpcenter'=>array('available'=>false,'total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
+                'hck'=>array('available'=>false,'total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0)
             );
         }
         if($directory_ids){
             $marks=implode(',',array_fill(0,count($directory_ids),'%d'));
 
             $hc_table=$wpdb->prefix.'hc_ai_escalations';
+            $wpdb->last_error='';
             $hc_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hc_table)));
-            if($hc_exists===$hc_table){
+            if($hc_exists===$hc_table && empty($wpdb->last_error)){
                 $hc_sql="SELECT assigned_agent_id AS agent_id,status,COUNT(*) AS total FROM {$hc_table}
                     WHERE assigned_agent_id IN ({$marks}) GROUP BY assigned_agent_id,status";
+                $wpdb->last_error='';
                 $hc_rows=$wpdb->get_results($wpdb->prepare($hc_sql,$directory_ids),ARRAY_A);
-                foreach((array)$hc_rows as $row){
-                    $agent_id=absint($row['agent_id']??0);
-                    $status=sanitize_key($row['status']??'');
-                    $count=max(0,(int)($row['total']??0));
-                    if(!isset($ticket_overviews[$agent_id]))continue;
-                    $ticket_overviews[$agent_id]['helpcenter']['total']+=$count;
-                    if(in_array($status,array('active','waiting_agent'),true))$ticket_overviews[$agent_id]['helpcenter']['active']+=$count;
-                    elseif(in_array($status,array('waiting_customer','pending_email'),true))$ticket_overviews[$agent_id]['helpcenter']['waiting']+=$count;
-                    elseif(in_array($status,array('resolved','closed','archived'),true))$ticket_overviews[$agent_id]['helpcenter']['resolved']+=$count;
+                if(empty($wpdb->last_error) && is_array($hc_rows)){
+                    foreach($directory_ids as $directory_id) $ticket_overviews[$directory_id]['helpcenter']['available']=true;
+                    foreach($hc_rows as $row){
+                        $agent_id=absint($row['agent_id']??0);
+                        $status=sanitize_key($row['status']??'');
+                        $count=max(0,(int)($row['total']??0));
+                        if(!isset($ticket_overviews[$agent_id]))continue;
+                        $ticket_overviews[$agent_id]['helpcenter']['total']+=$count;
+                        if(in_array($status,array('active','waiting_agent'),true))$ticket_overviews[$agent_id]['helpcenter']['active']+=$count;
+                        elseif(in_array($status,array('waiting_customer','pending_email'),true))$ticket_overviews[$agent_id]['helpcenter']['waiting']+=$count;
+                        elseif(in_array($status,array('resolved','closed','archived'),true))$ticket_overviews[$agent_id]['helpcenter']['resolved']+=$count;
+                    }
+                } else {
+                    error_log('[HelpCenter Agent Directory] HelpCenter record totals are unavailable because the aggregate query failed.');
                 }
             }
 
             $hck_table=$wpdb->prefix.'hck_tickets';
+            $wpdb->last_error='';
             $hck_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hck_table)));
-            if($hck_exists===$hck_table){
+            if($hck_exists===$hck_table && empty($wpdb->last_error)){
                 $hck_sql="SELECT CASE WHEN agent_id IS NOT NULL AND agent_id<>0 THEN agent_id ELSE assigned_to END AS agent_id,status,COUNT(*) AS total
                     FROM {$hck_table}
                     WHERE ((agent_id IN ({$marks})) OR ((agent_id IS NULL OR agent_id=0) AND assigned_to IN ({$marks})))
                       AND (merged_into IS NULL OR merged_into=0)
                     GROUP BY CASE WHEN agent_id IS NOT NULL AND agent_id<>0 THEN agent_id ELSE assigned_to END,status";
+                $wpdb->last_error='';
                 $hck_rows=$wpdb->get_results($wpdb->prepare($hck_sql,array_merge($directory_ids,$directory_ids)),ARRAY_A);
-                foreach((array)$hck_rows as $row){
-                    $agent_id=absint($row['agent_id']??0);
-                    $status=sanitize_key($row['status']??'');
-                    $count=max(0,(int)($row['total']??0));
-                    if(!isset($ticket_overviews[$agent_id]))continue;
-                    $ticket_overviews[$agent_id]['hck']['total']+=$count;
-                    if(in_array($status,array('open','in_progress'),true))$ticket_overviews[$agent_id]['hck']['active']+=$count;
-                    elseif($status==='awaiting_reply')$ticket_overviews[$agent_id]['hck']['waiting']+=$count;
-                    elseif(in_array($status,array('resolved','closed'),true))$ticket_overviews[$agent_id]['hck']['resolved']+=$count;
+                if(empty($wpdb->last_error) && is_array($hck_rows)){
+                    foreach($directory_ids as $directory_id) $ticket_overviews[$directory_id]['hck']['available']=true;
+                    foreach($hck_rows as $row){
+                        $agent_id=absint($row['agent_id']??0);
+                        $status=sanitize_key($row['status']??'');
+                        $count=max(0,(int)($row['total']??0));
+                        if(!isset($ticket_overviews[$agent_id]))continue;
+                        $ticket_overviews[$agent_id]['hck']['total']+=$count;
+                        if(in_array($status,array('open','in_progress'),true))$ticket_overviews[$agent_id]['hck']['active']+=$count;
+                        elseif($status==='awaiting_reply')$ticket_overviews[$agent_id]['hck']['waiting']+=$count;
+                        elseif(in_array($status,array('resolved','closed'),true))$ticket_overviews[$agent_id]['hck']['resolved']+=$count;
+                    }
+                } else {
+                    error_log('[HelpCenter Agent Directory] HCK record totals are unavailable because the aggregate query failed.');
                 }
             }
         }
 
+        $capacity_map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
+        if(!is_array($capacity_map))$capacity_map=array();
         $out=array();
         foreach($users as $u){
             $manager_id=class_exists('HC_Agent_Team_Management') && in_array('hc_support_agent',(array)$u->roles,true) ? (int)($manager_assignments[(int)$u->ID]??0) : 0;
@@ -5181,13 +5560,72 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'hck_workload_available'=>$hck_workload_available,
                 'hck_capacity_available'=>$hck_capacity_available,
                 'tickets'=>$ticket_overviews[(int)$u->ID]??array(
-                    'helpcenter'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
-                    'hck'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0)
+                    'helpcenter'=>array('available'=>false,'total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
+                    'hck'=>array('available'=>false,'total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0)
                 )
             );
         }
-        wp_send_json_success(array('agents'=>$out,'count'=>count($out)));
+        return array('agents'=>$out,'count'=>count($out));
     }
+
+    public static function agent_directory() {
+        if (!self::supervisor() || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message'=>'Administrator permission required.'), 403);
+        }
+        $allowed_ids = null;
+        if (!current_user_can('manage_options')) {
+            $allowed_ids = array();
+            if (class_exists('HC_Agent_Team_Management')) {
+                $team = HC_Agent_Team_Management::agents_for_manager(get_current_user_id());
+                $allowed_ids = array_values(array_unique(array_filter(array_map('absint', wp_list_pluck((array) $team, 'ID')))));
+            }
+        }
+        wp_send_json_success(self::get_agent_directory_data($allowed_ids));
+    }
+    /**
+     * Delete one Support Agent from a classic POST workflow. Assigned work is
+     * returned through the same release path as force logout before deletion.
+     */
+    public static function delete_support_agent_account($agent_id, $actor_id = 0) {
+        global $wpdb;
+        $agent_id = absint($agent_id);
+        $actor_id = absint($actor_id ?: get_current_user_id());
+        $user = $agent_id ? get_userdata($agent_id) : false;
+        if (!$user || !in_array('hc_support_agent', (array) $user->roles, true)) {
+            return new WP_Error('agent_not_found', 'Support Agent account not found. Managers must be removed through Teams & Management.');
+        }
+        if ($agent_id === $actor_id) {
+            return new WP_Error('self_delete_forbidden', 'You cannot delete the account you are currently using.');
+        }
+
+        $released = self::force_logout_agent_account(
+            $agent_id,
+            $actor_id,
+            'The assigned support agent account was removed. This ticket has returned to the support queue.'
+        );
+        if (is_wp_error($released)) return $released;
+
+        require_once ABSPATH . 'wp-admin/includes/user.php';
+        if (!wp_delete_user($agent_id)) {
+            return new WP_Error(
+                'agent_delete_failed',
+                'The agent was logged out and work was returned to its queues, but WordPress could not delete the account. Retry after resolving the account deletion error.'
+            );
+        }
+
+        $presence_deleted = $wpdb->delete($wpdb->prefix . 'hc_ai_support_presence', array('user_id' => $agent_id), array('%d'));
+        if ($presence_deleted === false) {
+            error_log('[HelpCenter Agent Admin] Deleted agent ' . $agent_id . ' but could not remove its orphaned presence row: ' . $wpdb->last_error);
+        }
+
+        $configured = array_values(array_diff(
+            array_filter(array_map('absint', preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', '')))),
+            array($agent_id)
+        ));
+        HC_Core::update_setting('hc_ai_support_agent_ids', implode(',', $configured));
+        return true;
+    }
+
     public static function bulk_delete_agents() {
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         $raw=wp_unslash($_POST['agent_ids']??array());
@@ -5214,6 +5652,20 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $errors[]='Only a site administrator can delete a support-manager account.';
                 continue;
             }
+            if (in_array('hc_support_manager', (array)$user->roles, true)) {
+                if (!class_exists('HC_Agent_Team_Management')) {
+                    $errors[]=$user->user_login.': team-management safety service is unavailable; the manager was not deleted.';
+                    continue;
+                }
+                $manager_delete = HC_Agent_Team_Management::delete_manager_account($id, $actor_id);
+                if (is_wp_error($manager_delete)) {
+                    $errors[]=$user->user_login.': '.$manager_delete->get_error_message();
+                    continue;
+                }
+                $deleted++;
+                $deleted_ids[]=$id;
+                continue;
+            }
             $released=self::force_logout_agent_account(
                 $id,
                 $actor_id,
@@ -5223,7 +5675,18 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $errors[]=$user->user_login.': '.$released->get_error_message();
                 continue;
             }
-            $result=wp_delete_user($id);
+            $pre_delete_callback=array(__CLASS__,'handle_pre_delete_user');
+            $pre_delete_priority=has_action('delete_user',$pre_delete_callback);
+            if ($pre_delete_priority!==false) {
+                remove_action('delete_user',$pre_delete_callback,$pre_delete_priority);
+            }
+            try {
+                $result=wp_delete_user($id);
+            } finally {
+                if ($pre_delete_priority!==false) {
+                    add_action('delete_user',$pre_delete_callback,(int)$pre_delete_priority,3);
+                }
+            }
             if ($result) {
                 $deleted++;
                 $deleted_ids[]=$id;

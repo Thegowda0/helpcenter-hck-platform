@@ -165,6 +165,13 @@ jobs:
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-support-agent-team-management.mjs
           node tests/test-operations-console-inline-js.mjs
+          node tests/test-control-panel-shell.mjs
+          node tests/test-control-panel-staff-roles.mjs
+          node tests/test-control-panel-agent-directory.mjs
+          node tests/test-control-panel-teams.mjs
+          node tests/test-control-panel-settings.mjs
+          node tests/test-control-panel-communications.mjs
+          node tests/test-control-panel-overview.mjs
           node tests/test-v0177-customer-bot-ui.mjs
           node tests/test-v0188-bot-frontend-rag-sync.mjs
           node tests/test-v0189-bot-attachment-send-recovery.mjs
@@ -209,6 +216,7 @@ jobs:
           node tests/test-v0201-hc-staged-uploads-converted-guard.mjs
           node tests/test-v0202-hck-guest-access-rotation-transaction.mjs
           node tests/test-v0204-hck-guest-claim-single-use-lock.mjs
+          node tests/test-hck-guest-credential-cleanup.mjs
           node tests/test-v0205-hck-realtime-relay-assignment-lock.mjs
           node tests/test-v0206-hck-customer-login-otp-single-use-lock.mjs
           node tests/test-v0207-support-operations-panel-dom-and-mobile.mjs

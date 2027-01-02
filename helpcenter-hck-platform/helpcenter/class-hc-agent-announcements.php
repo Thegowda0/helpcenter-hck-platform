@@ -6,7 +6,7 @@
 if (!defined('ABSPATH')) exit;
 
 class HC_Agent_Announcements {
-    const VERSION = '1.0.0';
+    const VERSION = '1.0.1';
 
     public static function register() {
         add_action('init', array(__CLASS__, 'install'), 32);
@@ -54,8 +54,31 @@ class HC_Agent_Announcements {
             $wpdb->last_error='';
             $rows=$wpdb->get_results($wpdb->prepare(
                 "SELECT id,recipient_ids FROM {$table_name}
-                 WHERE audience='selected' AND recipient_ids LIKE %s ORDER BY id ASC",
-                '%'.$user_id.'%'
+                 WHERE audience='selected'
+                   AND FIND_IN_SET(
+                       %d,
+                       REPLACE(
+                           REPLACE(
+                               REPLACE(
+                                   REPLACE(
+                                       REPLACE(
+                                           REPLACE(
+                                               REPLACE(COALESCE(recipient_ids, ''), ';', ','),
+                                               ' ', ','
+                                           ),
+                                           CHAR(9), ','
+                                       ),
+                                       CHAR(10), ','
+                                   ),
+                                   CHAR(11), ','
+                               ),
+                               CHAR(12), ','
+                           ),
+                           CHAR(13), ','
+                       )
+                   )
+                 ORDER BY id ASC",
+                $user_id
             ));
             if ($rows===null && !empty($wpdb->last_error)) {
                 error_log('[HelpCenter Announcements] Could not read selected recipients for deleted agent: '.$wpdb->last_error);
@@ -100,6 +123,7 @@ class HC_Agent_Announcements {
             severity varchar(20) NOT NULL DEFAULT 'info',
             audience varchar(20) NOT NULL DEFAULT 'all',
             recipient_ids text NULL,
+            request_key varchar(64) NULL DEFAULT NULL,
             link_url text NULL,
             published_at datetime NOT NULL,
             expires_at datetime NULL,
@@ -109,7 +133,8 @@ class HC_Agent_Announcements {
             updated_at datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY status_published (status,published_at),
-            KEY expires_at (expires_at)
+            KEY expires_at (expires_at),
+            UNIQUE KEY request_key (request_key)
         ) {$charset};");
         dbDelta("CREATE TABLE {$tables['reads']} (
             announcement_id bigint(20) unsigned NOT NULL,
@@ -118,6 +143,24 @@ class HC_Agent_Announcements {
             PRIMARY KEY  (announcement_id,user_id),
             KEY user_read (user_id,read_at)
         ) {$charset};");
+        $wpdb->last_error = '';
+        $request_key_column = $wpdb->get_var($wpdb->prepare(
+            "SHOW COLUMNS FROM {$tables['announcements']} LIKE %s",
+            'request_key'
+        ));
+        if (!empty($wpdb->last_error) || $request_key_column !== 'request_key') {
+            error_log('[HelpCenter Announcements] The idempotency column could not be verified; schema upgrade will retry.');
+            return;
+        }
+        $wpdb->last_error = '';
+        $request_key_index = $wpdb->get_row($wpdb->prepare(
+            "SHOW INDEX FROM {$tables['announcements']} WHERE Key_name = %s",
+            'request_key'
+        ));
+        if (!empty($wpdb->last_error) || !$request_key_index || (int) $request_key_index->Non_unique !== 0) {
+            error_log('[HelpCenter Announcements] The idempotency unique index could not be verified; schema upgrade will retry.');
+            return;
+        }
         update_option('hc_agent_announcements_db_version', self::VERSION, false);
     }
 
@@ -158,6 +201,12 @@ class HC_Agent_Announcements {
         $task = sanitize_key(wp_unslash($_POST['task'] ?? 'list'));
 
         if ($task === 'create') {
+            $request_key_raw = isset($_POST['request_key']) && is_scalar($_POST['request_key']) ? wp_unslash($_POST['request_key']) : '';
+            $request_key = strtolower(sanitize_text_field($request_key_raw));
+            if (!preg_match('/^[a-f0-9]{32}$/D', $request_key)) {
+                wp_send_json_error(array('message' => 'Refresh the announcement form before publishing. A valid submission key is required.'), 400);
+            }
+
             $title = sanitize_text_field(wp_unslash($_POST['title'] ?? ''));
             $message = sanitize_textarea_field(wp_unslash($_POST['message'] ?? ''));
             $severity = sanitize_key(wp_unslash($_POST['severity'] ?? 'info'));
@@ -174,6 +223,7 @@ class HC_Agent_Announcements {
             if ($audience === 'selected' && !$recipients) {
                 wp_send_json_error(array('message' => 'Select at least one support agent or manager.'), 400);
             }
+            $recipient_list = $audience === 'selected' ? implode(',', $recipients) : '';
             $expires_raw = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
             $expires = null;
             if ($expires_raw !== '') {
@@ -183,25 +233,60 @@ class HC_Agent_Announcements {
                 }
                 $expires = wp_date('Y-m-d H:i:s', $timestamp);
             }
+
+            $creator_id = get_current_user_id();
             $now = current_time('mysql');
+            $wpdb->last_error = '';
             $saved = $wpdb->insert($tables['announcements'], array(
                 'title' => $title,
                 'message' => $message,
                 'severity' => $severity,
                 'audience' => $audience,
-                'recipient_ids' => $audience === 'selected' ? implode(',', $recipients) : '',
+                'recipient_ids' => $recipient_list,
+                'request_key' => $request_key,
                 'link_url' => $link,
                 'published_at' => $now,
                 'expires_at' => $expires,
                 'status' => 'published',
-                'created_by' => get_current_user_id(),
+                'created_by' => $creator_id,
                 'created_at' => $now,
                 'updated_at' => $now,
-            ), array('%s','%s','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s'));
-            if (!$saved) wp_send_json_error(array('message' => 'The announcement could not be saved. Please retry.'), 500);
+            ), array('%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s'));
 
-            // Shared staff-channel event is a refresh hint only; the durable feed above
-            // remains the source of truth and is also polled by the agent workspace.
+            if (!$saved) {
+                $insert_error = $wpdb->last_error;
+                $wpdb->last_error = '';
+                $existing = $wpdb->get_row($wpdb->prepare(
+                    "SELECT id,created_by,title,message,severity,audience,recipient_ids,link_url,expires_at
+                     FROM {$tables['announcements']} WHERE request_key=%s LIMIT 1",
+                    $request_key
+                ));
+                if ($existing && empty($wpdb->last_error)) {
+                    $same_submission = (int) $existing->created_by === $creator_id
+                        && (string) $existing->title === $title
+                        && (string) $existing->message === $message
+                        && (string) $existing->severity === $severity
+                        && (string) $existing->audience === $audience
+                        && (string) $existing->recipient_ids === $recipient_list
+                        && (string) $existing->link_url === $link
+                        && (string) ($existing->expires_at ?? '') === (string) ($expires ?? '');
+                    if (!$same_submission) {
+                        wp_send_json_error(array('message' => 'This submission key was already used for a different announcement. Refresh the form before publishing another notice.'), 409);
+                    }
+                    wp_send_json_success(array(
+                        'message' => 'This announcement was already published for the current submission.',
+                        'id' => (int) $existing->id,
+                        'duplicate' => true,
+                    ));
+                }
+                if (!empty($wpdb->last_error)) {
+                    $insert_error .= ' | Idempotency lookup: ' . $wpdb->last_error;
+                }
+                error_log('[HelpCenter Announcements] Announcement insert failed: ' . $insert_error);
+                wp_send_json_error(array('message' => 'The announcement could not be saved. Please retry.'), 500);
+            }
+
+            // Publish one refresh hint only after the first durable insert.
             if (class_exists('HC_Realtime') && method_exists('HC_Realtime', 'publish_staff_event')) {
                 HC_Realtime::publish_staff_event('agent.announcement', array(
                     'announcement_id' => (int) $wpdb->insert_id,
@@ -212,14 +297,52 @@ class HC_Agent_Announcements {
         }
 
         if ($task === 'archive') {
-            $id = absint($_POST['announcement_id'] ?? 0);
+            $id_raw = isset($_POST['announcement_id']) && is_scalar($_POST['announcement_id']) ? wp_unslash($_POST['announcement_id']) : 0;
+            $id = absint($id_raw);
             if (!$id) wp_send_json_error(array('message' => 'Announcement not found.'), 404);
-            $updated = $wpdb->update($tables['announcements'], array('status' => 'archived', 'updated_at' => current_time('mysql')), array('id' => $id), array('%s','%s'), array('%d'));
-            if ($updated === false) wp_send_json_error(array('message' => 'The announcement could not be archived.'), 500);
-            wp_send_json_success(array('message' => 'Announcement archived.'));
+
+            $wpdb->last_error = '';
+            $updated = $wpdb->update(
+                $tables['announcements'],
+                array('status' => 'archived', 'updated_at' => current_time('mysql')),
+                array('id' => $id, 'status' => 'published'),
+                array('%s','%s'),
+                array('%d','%s')
+            );
+            if ($updated === false) {
+                wp_send_json_error(array('message' => 'The announcement could not be archived.'), 500);
+            }
+            if ($updated === 0) {
+                $wpdb->last_error = '';
+                $existing = $wpdb->get_row($wpdb->prepare(
+                    "SELECT status FROM {$tables['announcements']} WHERE id=%d LIMIT 1",
+                    $id
+                ));
+                if (!empty($wpdb->last_error)) {
+                    wp_send_json_error(array('message' => 'The announcement archive state could not be verified.'), 500);
+                }
+                if (!$existing) wp_send_json_error(array('message' => 'Announcement not found.'), 404);
+                if ((string) $existing->status === 'archived') {
+                    wp_send_json_success(array('message' => 'Announcement was already archived.', 'id' => $id, 'already_archived' => true));
+                }
+                wp_send_json_error(array('message' => 'This announcement is no longer in a publishable state.'), 409);
+            }
+
+            if (class_exists('HC_Realtime') && method_exists('HC_Realtime', 'publish_staff_event')) {
+                HC_Realtime::publish_staff_event('agent.announcement', array(
+                    'announcement_id' => $id,
+                    'audience' => 'archived',
+                ));
+            }
+            wp_send_json_success(array('message' => 'Announcement archived.', 'id' => $id));
         }
 
-        $rows = $wpdb->get_results("SELECT a.*, (SELECT COUNT(*) FROM {$tables['reads']} r WHERE r.announcement_id=a.id) AS read_count FROM {$tables['announcements']} a ORDER BY a.published_at DESC LIMIT 40");
+        $wpdb->last_error = '';
+        $rows = $wpdb->get_results("SELECT a.*, (SELECT COUNT(*) FROM {$tables['reads']} r WHERE r.announcement_id=a.id) AS read_count FROM {$tables['announcements']} a ORDER BY a.published_at DESC, a.id DESC LIMIT 40");
+        if ($rows === null || !empty($wpdb->last_error)) {
+            error_log('[HC Agent Announcements] Admin announcement list query failed: ' . $wpdb->last_error);
+            wp_send_json_error(array('message' => 'Announcements could not be loaded. Please refresh and try again.'), 500);
+        }
         $out = array();
         foreach ((array) $rows as $row) {
             $out[] = array(
@@ -243,16 +366,41 @@ class HC_Agent_Announcements {
         $tables = self::tables();
         $uid = get_current_user_id();
         $now = current_time('mysql');
+        $wpdb->last_error = '';
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT a.*, r.read_at FROM {$tables['announcements']} a
              LEFT JOIN {$tables['reads']} r ON r.announcement_id=a.id AND r.user_id=%d
-             WHERE a.status='published' AND (a.expires_at IS NULL OR a.expires_at>%s)
-             ORDER BY a.published_at DESC LIMIT 40",
-            $uid, $now
+             WHERE a.status='published'
+               AND (a.expires_at IS NULL OR a.expires_at>%s)
+               AND (
+                   a.audience = 'all'
+                   OR FIND_IN_SET(
+                       %d,
+                       REPLACE(
+                           REPLACE(
+                               REPLACE(
+                                   REPLACE(
+                                       REPLACE(COALESCE(a.recipient_ids, ''), ';', ','),
+                                       ' ', ','
+                                   ),
+                                   CHAR(9), ','
+                               ),
+                               CHAR(10), ','
+                           ),
+                           CHAR(13), ','
+                       )
+                   )
+               )
+             ORDER BY a.published_at DESC, a.id DESC LIMIT 40",
+            $uid, $now, $uid
         ));
+        if ($rows === null || !empty($wpdb->last_error)) {
+            error_log('[HC Agent Announcements] Agent feed query failed: ' . $wpdb->last_error);
+            wp_send_json_error(array('message' => 'Announcements could not be loaded. Please refresh and try again.'), 500);
+        }
+
         $out = array();
         foreach ((array) $rows as $row) {
-            if (!self::visible_to($row, $uid)) continue;
             $out[] = array(
                 'id' => (int) $row->id,
                 'title' => (string) $row->title,
@@ -279,11 +427,21 @@ class HC_Agent_Announcements {
         if (!$row || !self::visible_to($row, get_current_user_id())) {
             wp_send_json_error(array('message' => 'This announcement is not available to your account.'), 404);
         }
-        $wpdb->replace($tables['reads'], array(
-            'announcement_id' => $id,
-            'user_id' => get_current_user_id(),
-            'read_at' => current_time('mysql'),
-        ), array('%d','%d','%s'));
+        $reader_id = get_current_user_id();
+        $read_at = current_time('mysql');
+        $wpdb->last_error = '';
+        $marked = $wpdb->query($wpdb->prepare(
+            "INSERT INTO {$tables['reads']} (announcement_id,user_id,read_at)
+             VALUES (%d,%d,%s)
+             ON DUPLICATE KEY UPDATE read_at=read_at",
+            $id,
+            $reader_id,
+            $read_at
+        ));
+        if ($marked === false || !empty($wpdb->last_error)) {
+            error_log('[HC Agent Announcements] Read receipt could not be saved: ' . $wpdb->last_error);
+            wp_send_json_error(array('message' => 'Your read receipt could not be saved. Please try again.'), 500);
+        }
         wp_send_json_success(array('message' => 'Marked as read.'));
     }
 
@@ -354,11 +512,12 @@ class HC_Agent_Announcements {
             var form=root.querySelector('#hc-announcement-form'),list=root.querySelector('#hc-announcement-list'),status=root.querySelector('#hc-announcement-status');
             var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
             var audience=root.querySelector('#hc-announcement-audience'),recipients=root.querySelector('#hc-announcement-recipients');
+            function newRequestKey(){var bytes=new Uint8Array(16);if(window.crypto&&window.crypto.getRandomValues){window.crypto.getRandomValues(bytes);return Array.prototype.map.call(bytes,function(b){return ('0'+b.toString(16)).slice(-2)}).join('')}var seed=Date.now().toString(16)+Math.random().toString(16).slice(2);while(seed.length<32)seed+=Math.random().toString(16).slice(2);return seed.slice(0,32).toLowerCase()}
             function request(task,data){var fd=new FormData();fd.append('action','hc_agent_announcement_admin');fd.append('nonce',nonce);fd.append('task',task);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){fd.append(k+'[]',v)});else fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
             function el(tag,cls,value){var n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n}
             function load(){request('list',{}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Could not load announcements');list.innerHTML='';var rows=r.data.announcements||[];if(!rows.length){list.appendChild(el('p','description','No announcements have been published.'));return;}rows.forEach(function(a){var row=el('article','hc-announcement-admin-item'),body=el('div'),title=el('strong','',a.title),message=el('p','',a.message),meta=el('small','',a.severity.toUpperCase()+' · '+a.audience+' · '+a.read_count+' read · '+a.published_at+' · '+a.status);body.append(title,message,meta);row.appendChild(body);if(a.status==='published'){var b=el('button','button','Archive');b.type='button';b.addEventListener('click',function(){if(!window.confirm('Archive this announcement? It will no longer appear in agent workspaces.'))return;b.disabled=true;request('archive',{announcement_id:a.id}).then(function(x){if(!x.success)throw new Error(x.data&&x.data.message||'Archive failed');load()}).catch(function(e){status.textContent=e.message;b.disabled=false})});row.appendChild(b);}list.appendChild(row);});}).catch(function(e){list.textContent=e.message||'Announcement list failed.'})}
             if(audience&&recipients)audience.addEventListener('change',function(){recipients.hidden=audience.value!=='selected'});
-            if(form)form.addEventListener('submit',function(e){e.preventDefault();var submit=form.querySelector('[type=submit]');submit.disabled=true;status.textContent='Publishing…';var data=new FormData(form);var payload={title:data.get('title'),message:data.get('message'),severity:data.get('severity'),audience:data.get('audience'),link_url:data.get('link_url'),expires_at:data.get('expires_at'),recipient_ids:data.getAll('recipient_ids[]')};request('create',payload).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Publish failed');status.textContent=r.data.message;form.reset();if(recipients)recipients.hidden=true;load()}).catch(function(e){status.textContent=e.message||'Publish failed.'}).finally(function(){submit.disabled=false})});
+            if(form)form.addEventListener('submit',function(e){e.preventDefault();var submit=form.querySelector('[type=submit]');if(submit.disabled)return;submit.disabled=true;status.textContent='Publishing…';var data=new FormData(form);var requestKey=form.dataset.requestKey||(form.dataset.requestKey=newRequestKey());var payload={title:data.get('title'),message:data.get('message'),severity:data.get('severity'),audience:data.get('audience'),link_url:data.get('link_url'),expires_at:data.get('expires_at'),recipient_ids:data.getAll('recipient_ids[]'),request_key:requestKey};request('create',payload).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Publish failed');status.textContent=r.data.message;delete form.dataset.requestKey;form.reset();if(recipients)recipients.hidden=true;load()}).catch(function(e){status.textContent=e.message||'Publish failed.'}).finally(function(){submit.disabled=false})});
             var refresh=root.querySelector('#hc-announcement-refresh');if(refresh)refresh.addEventListener('click',load);load();
         })();
         </script>
