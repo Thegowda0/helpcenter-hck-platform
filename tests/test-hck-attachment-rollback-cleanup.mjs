@@ -70,4 +70,21 @@ assert.ok(replyAttachmentFailure.indexOf("$wpdb->query('ROLLBACK')") >= 0
   && replyAttachmentFailure.indexOf('hck_cleanup_failed_agent_upload_file($new_upload_path)') > replyAttachmentFailure.indexOf("$wpdb->query('ROLLBACK')"),
   'reply upload failures clean physical files only after the outer transaction rolls back');
 
+
+const mirrorQueueStart = helper.indexOf('$enqueue_attachment = function(');
+const mirrorQueueEnd = helper.indexOf('\n    };', mirrorQueueStart);
+assert.ok(mirrorQueueStart >= 0 && mirrorQueueEnd > mirrorQueueStart, 'attachment mirror enqueue guard exists');
+const mirrorQueue = helper.slice(mirrorQueueStart, mirrorQueueEnd);
+assert.match(mirrorQueue, /hck_cf_live_is_enabled\(\)/, 'mirror enqueue is required only when Cloudflare live sync is enabled');
+assert.match(mirrorQueue, /!function_exists\('hck_cf_live_enqueue_record'\)/, 'enabled mirroring fails closed when the durable enqueue helper is unavailable');
+assert.match(mirrorQueue, /hck_cf_live_enqueue_record\('hck_attachment',\(int\)\$attachment_id\) !== false/, 'an attachment enqueue must return a durable outbox row ID');
+assert.match(mirrorQueue, /hck_cf_live_disable_reads_after_enqueue_failure/, 'missing outbox helper disables potentially stale D1 reads');
+
+assert.match(helper, /if \(\$attached === 1\) \{[\s\S]*?if \(!\$enqueue_attachment\(\$att_id\)\)[\s\S]*?return \$upload_failure\([\s\S]*?,503\)/,
+  'staged attachment link rolls back when its mirror snapshot cannot be queued');
+assert.match(helper, /if \(\$inserted\) \{[\s\S]*?if \(!\$enqueue_attachment\(\(int\)\$wpdb->insert_id\)\)[\s\S]*?return \$upload_failure\([\s\S]*?,503\)/,
+  'new direct attachment rolls back when its mirror snapshot cannot be queued');
+assert.equal((helper.match(/hck_cf_live_enqueue_record\('hck_attachment'/g) || []).length, 1,
+  'both staged and new attachments use one checked outbox enqueue path');
+
 console.log('PASS: confirmed ticket/reply rollbacks clean new uploads while uncertain reply commits preserve them');

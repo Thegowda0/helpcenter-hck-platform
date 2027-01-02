@@ -562,6 +562,20 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
     $user_id = (int) $user_id;
     $att_table = $wpdb->prefix . 'hck_ticket_attachments';
 
+    // When live mirroring is enabled, attachment rows and their durable D1
+    // outbox snapshots must commit together. A failed enqueue aborts the
+    // caller's ticket/reply transaction; MySQL-only installs remain unchanged.
+    $enqueue_attachment = function($attachment_id) {
+        if (!function_exists('hck_cf_live_is_enabled') || !hck_cf_live_is_enabled()) return true;
+        if (!function_exists('hck_cf_live_enqueue_record')) {
+            if (function_exists('hck_cf_live_disable_reads_after_enqueue_failure')) {
+                hck_cf_live_disable_reads_after_enqueue_failure('hck_attachment',(int)$attachment_id,'Attachment mirror enqueue helper is unavailable');
+            }
+            return false;
+        }
+        return hck_cf_live_enqueue_record('hck_attachment',(int)$attachment_id) !== false;
+    };
+
     // Link only uploads belonging to this uploader and the correct
     // upload context. In strict mode every submitted attachment ID must be
     // claimed successfully; silently skipping an invalid ID would create a
@@ -615,8 +629,8 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                 }
 
                 if ($attached === 1) {
-                    if (function_exists('hck_cf_live_enqueue_record')) {
-                        hck_cf_live_enqueue_record('hck_attachment', $att_id);
+                    if (!$enqueue_attachment($att_id)) {
+                        return $upload_failure('The attachment could not be queued for ticket synchronisation. Please retry.',503);
                     }
                 } elseif ($strict) {
                     return $upload_failure('One or more selected attachments could not be linked to this ticket. Please select the files again.');
@@ -675,7 +689,9 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                     'created_at'  => current_time('mysql'),
                 ));
             if ($inserted) {
-                if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', (int) $wpdb->insert_id);
+                if (!$enqueue_attachment((int)$wpdb->insert_id)) {
+                    return $upload_failure('The attachment could not be queued for ticket synchronisation. Please retry.',503);
+                }
             } else {
                 $failure = 'The uploaded file could not be linked to this ticket. Please retry.';
                 if ($strict) return $upload_failure($failure);
