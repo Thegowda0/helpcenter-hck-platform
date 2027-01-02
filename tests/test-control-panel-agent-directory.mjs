@@ -51,14 +51,14 @@ assert.match(liveDirectory, /realtimeConnected \? 20000 : 5000/,
   'live directory uses bounded polling as a recovery fallback');
 assert.match(controlPanelShell, /hc-control-panel-live-directory\.js/,
   'the live directory client is attached only to the Agent Directory route');
-assert.match(hckAjax, /publish_staff_event\('agent\.workload'[\s\S]*?hck_commit_agent_assignment/,
+assert.match(hckAjax, /function hck_commit_agent_assignment[\s\S]*?publish_staff_event\('agent\.workload'/,
   'HCK manual, bulk and self-claim assignment writes publish a post-commit workload invalidation');
 assert.match(hckAjax, /if \(\$agent_id && class_exists\('HC_Realtime'\)\) HC_Realtime::publish_staff_event/,
   'HCK agent-created tickets publish workload invalidations when initially assigned');
 assert.match(liveSupport, /publish_staff_event\('agent\.workload'[\s\S]*?wp_clear_scheduled_hook\('hc_ai_escalation_timeout'/,
   'HelpCenter claims publish workload invalidations after the claim transaction commits');
-assert.match(liveSupport, /if \(\$assigned > 0 && class_exists\('HC_Realtime'\)\)/,
-  'HelpCenter automatic assignments publish an invalidation after a successful batch');
+assert.match(liveSupport, /RELEASE_LOCK\(%s\)[\s\S]*?if \(!empty\(\$result\['assigned_this_run'\]\) && class_exists\('HC_Realtime'\)\)/,
+  'HelpCenter automatic assignment invalidations are published after releasing the dispatcher lock');
 assert.match(liveSupport, /publish_staff_event\('agent\.workload'[\s\S]*?hck_request_support_assignment_recovery/,
   'HelpCenter supervisor transfers publish workload invalidations after lifecycle commit');
 assert.match(teams, /Automatic queue exclusion expiry reached[\s\S]*?publish_staff_event\('agent\.queue'/,

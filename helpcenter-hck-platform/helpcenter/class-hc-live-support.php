@@ -645,8 +645,6 @@ class HC_Live_Support {
                 $after = (int) $wpdb->get_var($wpdb->prepare("SELECT assigned_agent_id FROM {$table} WHERE id=%d", (int) $id));
                 if ($after > 0) $assigned++;
             }
-            if ($assigned > 0 && class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload');
-
             $remaining = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0");
             if ($assigned > 0) $status = 'assigned';
             elseif ($remaining > 0 && !empty($snapshot['assignable_agents'])) $status = 'assignment_write_failed';
@@ -669,6 +667,8 @@ class HC_Live_Support {
         } finally {
             $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_key));
         }
+        // Keep the external Ably request outside the dispatcher advisory lock.
+        if (!empty($result['assigned_this_run']) && class_exists('HC_Realtime')) HC_Realtime::publish_staff_event('agent.workload');
         return $result;
     }
 
