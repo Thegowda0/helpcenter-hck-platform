@@ -59,6 +59,8 @@ assert.match(portal, /publish_agent_event\(\$id, 'agent\.presence'[\s\S]*forced_
   'force logout updates the live presence status');
 assert.match(portal, /wp_delete_user\(\$agent_id\)[\s\S]*?publish_staff_event\('agent\.profile'/,
   'agent deletion publishes a roster invalidation after the account is removed');
+assert.match(teams, /\$capacity_changed = \(\$before !== \$normal\)[\s\S]*?publish_staff_event\('agent\.workload'[\s\S]*?manager_id/,
+  'manager team-default capacity changes invalidate workload data for the team');
 assert.match(controlPanelShell, /hc-control-panel-live-directory\.js/,
   'the live directory client is attached only to the Agent Directory route');
 assert.match(hckAjax, /function hck_commit_agent_assignment[\s\S]*?publish_staff_event\('agent\.workload'/,

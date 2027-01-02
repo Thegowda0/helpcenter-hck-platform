@@ -274,7 +274,8 @@ final class HC_Agent_Team_Management {
             'helpcenter' => ($old['helpcenter'] === '' || $old['helpcenter'] === null) ? '' : (string) absint($old['helpcenter']),
             'hck' => ($old['hck'] === '' || $old['hck'] === null) ? '' : (string) absint($old['hck']),
         );
-        if ($before !== $normal) {
+        $capacity_changed = ($before !== $normal);
+        if ($capacity_changed) {
             self::audit($actor_id, $manager_id, 'team_capacity_changed', $before, $normal);
         }
         if (class_exists('HC_Live_Support')) {
@@ -282,6 +283,9 @@ final class HC_Agent_Team_Management {
         }
         if (function_exists('hck_request_support_assignment_recovery')) {
             hck_request_support_assignment_recovery(2);
+        }
+        if ($capacity_changed && class_exists('HC_Realtime')) {
+            HC_Realtime::publish_staff_event('agent.workload', array('manager_id' => $manager_id));
         }
         return array(
             'helpcenter'=>$normal['helpcenter'],
