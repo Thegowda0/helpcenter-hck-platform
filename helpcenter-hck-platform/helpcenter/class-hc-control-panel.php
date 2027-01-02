@@ -980,6 +980,8 @@ final class HC_Control_Panel {
             <?php endif; ?>
         </section>
 
+        <?php if (class_exists('HC_Operations_Console')) { HC_Operations_Console::render_agent_performance_dashboard($id, home_url('/control-panel/agent-directory/' . $id . '/')); } ?>
+
         <section class="hcp-form-card hcp-agent-ticket-history" id="hcpAgentTicketHistory">
             <div class="hcp-agent-performance-heading">
                 <div><span class="hcp-kicker">FULL TICKET RECORD</span><h3>View all tickets</h3><p>Open this agent’s complete HelpCenter and HCK ticket history on its own page. Search tickets and filter by product, status, priority and date range.</p></div>
