@@ -1839,7 +1839,7 @@ class HCK_HelpCenter_Integration {
             $wpdb->prefix.'hck_hc_links'
         );
         // A conversion and every mirror snapshot must commit as one operation.
-        // Install the outbox before START TRANSACTION because dbDelta may issue DDL.
+        // Install the outbox before opening the conversion transaction because dbDelta may issue DDL.
         $conversion_mirror_enabled = function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled();
         if ($conversion_mirror_enabled) {
             if (!function_exists('hck_cf_live_install')
