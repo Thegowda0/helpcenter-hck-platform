@@ -25,6 +25,20 @@ if (!current_user_can('manage_options') && !$cp_is_manager) {
 nocache_headers();
 
 $cp_route = trim((string) get_query_var('hc_control_panel_route'), '/');
+// Recover the canonical path when a host cache or stale rewrite map drops the
+// custom query variable. This is a read-only route fallback; mutations remain
+// standard nonce-protected POST requests.
+if ($cp_route === '' && !empty($_SERVER['REQUEST_URI'])) {
+    $cp_request_path = (string) wp_parse_url(wp_unslash($_SERVER['REQUEST_URI']), PHP_URL_PATH);
+    $cp_home_path = untrailingslashit((string) wp_parse_url(home_url('/'), PHP_URL_PATH));
+    if ($cp_home_path !== '' && strpos($cp_request_path, $cp_home_path . '/') === 0) {
+        $cp_request_path = substr($cp_request_path, strlen($cp_home_path));
+    }
+    $cp_request_path = trim($cp_request_path, '/');
+    if (strpos($cp_request_path, 'control-panel/') === 0) {
+        $cp_route = substr($cp_request_path, strlen('control-panel/'));
+    }
+}
 $cp_segments = $cp_route === '' ? array() : array_values(array_filter(array_map('sanitize_title', explode('/', $cp_route))));
 $cp_section = $cp_segments[0] ?? 'overview';
 $cp_subsection = $cp_segments[1] ?? '';
@@ -688,6 +702,28 @@ button,input{font:inherit}
  .hcp-footer{overflow-wrap:anywhere}
 }
 </style>
+<style id="hcp-control-panel-typography-icons-final">
+/* Isolate the workspace from theme/admin typography and preserve FA glyph fonts. */
+.hcp-app{font-family:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif!important;font-size:14px!important;line-height:1.5!important;color:var(--hcp-ink)!important}
+.hcp-app *:not(i):not(svg):not(path){box-sizing:border-box;font-family:inherit}
+.hcp-app h1,.hcp-app h2,.hcp-app h3,.hcp-app h4,.hcp-app p,.hcp-app small,.hcp-app label,.hcp-app button,.hcp-app input,.hcp-app select,.hcp-app textarea{letter-spacing:normal}
+.hcp-app .hcp-page-heading h1{font-size:22px!important;line-height:1.25!important;font-weight:750!important}
+.hcp-app .hcp-page-heading p,.hcp-app .hcp-content-intro p{font-size:13px!important;line-height:1.55!important}
+.hcp-app .hcp-content-intro h2,.hcp-app .hcp-directory-toolbar h2{font-size:22px!important;line-height:1.25!important;font-weight:750!important}
+.hcp-app .hcp-nav-link{font-size:13px!important;line-height:1.35!important}
+.hcp-app .hcp-nav-label{font-size:10px!important}
+.hcp-app .hcp-app-icon,.hcp-app i.fa-solid,.hcp-app i.fa-regular{display:inline-block;line-height:1;vertical-align:middle}
+.hcp-app i.fa-solid{font-family:"Font Awesome 7 Free","Font Awesome 6 Free"!important;font-weight:900!important;font-style:normal!important}
+.hcp-app i.fa-regular{font-family:"Font Awesome 7 Free","Font Awesome 6 Free"!important;font-weight:400!important;font-style:normal!important}
+.hcp-app i.fa-brands{font-family:"Font Awesome 7 Brands"!important;font-weight:400!important;font-style:normal!important}
+.hcp-app button,.hcp-app input,.hcp-app select,.hcp-app textarea{font-size:13px}
+.hcp-app .hcp-kicker,.hcp-app .hcp-form-note,.hcp-app .hcp-empty-state{font-size:11px;line-height:1.55}
+.hcp-app .hcp-stat-value{font-size:23px!important}
+.hcp-app .hcp-stat-note,.hcp-app .hcp-role-table td small,.hcp-app .hcp-previous-account-table td small{font-size:11px!important;line-height:1.45!important}
+.hcp-app .hcp-role-table th,.hcp-app .hcp-previous-account-table th{font-size:11px!important}
+.hcp-app .hcp-agent-card,.hcp-app .hcp-surface,.hcp-app .hcp-form-card{min-width:0}
+.hcp-app .hcp-role-table-wrap,.hcp-app .hcp-previous-account-table-wrap{max-width:100%;overflow-x:auto}
+</style>
 </head>
 <body>
 <div class="hcp-app">
@@ -762,7 +798,7 @@ button,input{font:inherit}
                 <a class="hcp-home-link" href="<?php echo esc_url($cp_url()); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Return to Overview</a>
             </section>
         <?php elseif ($cp_section === 'overview'): ?>
-            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_overview(); } ?>
+            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_overview(); } else { echo '<div class="hcp-notice hcp-notice-error" role="alert">The Control Panel service did not load. Refresh after the plugin finishes updating; if this continues, check the HelpCenter plugin error log.</div>'; } ?>
         <?php elseif ($cp_section === 'create-account'): ?>
             <div class="hcp-content-intro"><div><span class="hcp-kicker">STAFF ACCOUNTS</span><h2>Create Account</h2><p>Create a restricted Support Agent account. The only team relationship required during creation is its manager.</p></div></div>
             <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_create_agent(); } ?>
