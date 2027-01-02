@@ -776,6 +776,35 @@ button,input{font:inherit}
  .hcp-agent-ticket-history .hcp-agent-performance-heading{align-items:flex-start;flex-direction:column}
 }
 </style>
+<style id="hcp-agent-ticket-history-page-v0278">
+.hcp-agent-history-page{display:grid;gap:16px;min-width:0}
+.hcp-agent-history-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.hcp-agent-history-heading>div{display:grid;gap:6px;min-width:0}
+.hcp-agent-history-heading .hcp-home-link{margin-bottom:5px}
+.hcp-agent-history-heading h2{margin:0;color:#1c2740;font-size:22px;font-weight:800;line-height:1.25}
+.hcp-agent-history-heading p{margin:0;color:#748098;font-size:12px;line-height:1.5}
+.hcp-agent-history-filters{min-width:0}
+.hcp-ticket-history-filter-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+.hcp-ticket-history-filter-form label{display:grid;gap:6px;min-width:0}
+.hcp-ticket-history-filter-form label>span{color:#59677f;font-size:11px;font-weight:750}
+.hcp-ticket-history-filter-form input,.hcp-ticket-history-filter-form select{width:100%;min-width:0;min-height:40px;padding:9px 10px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#293951;font:500 12px Inter,sans-serif;box-sizing:border-box}
+.hcp-ticket-history-filter-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.hcp-ticket-history-filter-actions .hcp-primary-button{min-height:40px}
+.hcp-ticket-history-filter-actions .hcp-clear-filters{color:#5b50c4;font-size:11px;font-weight:700}
+.hcp-agent-history-results{min-width:0}
+.hcp-agent-ticket-history .hcp-agent-performance-heading{align-items:center}
+.hcp-agent-ticket-history .hcp-primary-button{white-space:nowrap;flex:0 0 auto}
+@media(max-width:1024px){.hcp-ticket-history-filter-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .hcp-agent-history-heading{align-items:flex-start;flex-direction:column}
+ .hcp-agent-history-heading h2{font-size:20px}
+ .hcp-ticket-history-filter-form{grid-template-columns:minmax(0,1fr)}
+ .hcp-ticket-history-filter-actions{align-items:stretch;flex-direction:column}
+ .hcp-ticket-history-filter-actions .hcp-primary-button{width:100%;justify-content:center}
+ .hcp-agent-ticket-history .hcp-agent-performance-heading{align-items:flex-start;flex-direction:column}
+ .hcp-agent-ticket-history .hcp-primary-button{width:100%;justify-content:center}
+}
+</style>
 <style id="hcp-control-panel-tablet-layout-final-v0278">
 @media(max-width:1024px){
  html,body{width:100%;max-width:100%;overflow-x:hidden}
