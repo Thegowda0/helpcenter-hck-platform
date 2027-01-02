@@ -114,7 +114,7 @@ assert.match(controlPanel, /The WordPress login ID and Support Manager role are 
   'manager profile editing leaves the login identity and role unchanged');
 
 const roleRendererStart = controlPanel.indexOf('public static function render_users_and_roles()');
-const roleRendererEnd = controlPanel.indexOf('\n    }\n}', roleRendererStart);
+const roleRendererEnd = controlPanel.indexOf('\n    }\n\n}', roleRendererStart);
 const roleRenderer = roleRendererStart >= 0 && roleRendererEnd > roleRendererStart
   ? controlPanel.slice(roleRendererStart, roleRendererEnd) : '';
 assert.ok(roleRenderer, 'Users & Roles renderer remains present');
