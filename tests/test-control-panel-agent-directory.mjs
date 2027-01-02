@@ -51,7 +51,7 @@ assert.match(liveDirectory, /realtimeConnected \? 20000 : 5000/,
   'live directory uses bounded polling as a recovery fallback');
 assert.match(realtime, /agent\.profile/,
   'staff realtime supports safe roster/profile invalidations');
-assert.match(liveDirectory, /agent\.\(presence\|queue\|assignment\|workload\|profile\)/,
+assert.match(liveDirectory, /agent\\\.\(presence\|queue\|assignment\|workload\|profile\)/,
   'the live directory refreshes after roster/profile, capacity and availability changes');
 assert.match(portal, /agent\.profile'[\s\S]*?agent\.workload'[\s\S]*?Support account identity details updated/,
   'agent creation, capacity changes and rename operations publish profile/workload invalidations');
