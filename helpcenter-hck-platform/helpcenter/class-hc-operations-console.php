@@ -1165,7 +1165,7 @@ final class HC_Operations_Console {
         .hc-ap-filter select,.hc-ap-filter input{height:33px;min-width:112px;padding:0 8px;border:1px solid #e0e5ee;border-radius:8px;background:#fff;color:#26334a;font:inherit;font-size:9px}
         .hc-ap-filter button{height:33px;padding:0 13px;border:0;border-radius:8px;background:#5c50cf;color:#fff;font-size:9px;font-weight:750;cursor:pointer}
         .hc-ap-notice{margin:0 0 10px;color:#936522;font-size:9px}
-        .hc-ap-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:12px}
+        .hc-ap-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin-bottom:12px}
         .hc-ap-kpi{min-width:0;padding:11px;border:1px solid #edf0f5;border-radius:10px;background:#fff}
         .hc-ap-kpi span{display:block;color:#78849a;font-size:8px;font-weight:750}
         .hc-ap-kpi strong{display:block;margin:6px 0 3px;color:#27344a;font-size:20px;font-weight:850;letter-spacing:-.035em}
@@ -1189,6 +1189,8 @@ final class HC_Operations_Console {
         .hc-ap-time-card h3{margin:0 0 8px;font-size:10px}
         .hc-ap-time-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #f0f2f6;font-size:8px;color:#8691a4}
         .hc-ap-time-row strong{color:#344158;font-size:9px}
+        .hc-ap-time-track{height:6px;overflow:hidden;border-radius:99px;background:#edf0f6}
+        .hc-ap-time-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#8c80e8,#5c50cf)}
         .hc-ap-workload{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 11px}
         .hc-ap-load-card{padding:12px;border:1px solid #edf0f5;border-radius:10px;background:#fff}
         .hc-ap-load-head{display:flex;justify-content:space-between;gap:10px;font-size:9px;font-weight:750}
@@ -1239,27 +1241,39 @@ final class HC_Operations_Console {
                 <article class="hc-ap-kpi"><span>Current assignments</span><strong><?php echo $current_assignments_total === null ? '—' : number_format_i18n($current_assignments_total); ?></strong><small>HC <?php echo $product_metric($metrics['current']['helpcenter']); ?> · HCK <?php echo $product_metric($metrics['current']['hck']); ?></small></article>
             </div>
             <div class="hc-ap-charts">
-                <?php foreach (array('handled' => array('Tickets handled','Distinct tickets with a public reply by this agent'), 'resolved' => array('Tickets resolved','HC close timestamps and HCK status-change audit events')) as $metric_key => $meta): 
+                <?php foreach (array('handled' => array('Tickets handled','Distinct tickets with a public reply by this agent'), 'resolved' => array('Tickets resolved','HC close timestamps and HCK status-change audit events')) as $metric_key => $meta):
                     $maximum = $metric_key === 'handled' ? $max_handled : $max_resolved;
+                    $hc_series_available = !empty($trend_available[$metric_key]['helpcenter']);
+                    $hck_series_available = !empty($trend_available[$metric_key]['hck']);
                 ?>
                     <section class="hc-ap-chart">
                         <h3><?php echo esc_html($meta[0]); ?></h3><p><?php echo esc_html($meta[1]); ?></p>
-                        <div class="hc-ap-legend"><span><i class="hc-ap-hc"></i> HelpCenter</span><span><i class="hc-ap-hck"></i> HCK</span></div>
-                        <div class="hc-ap-bars" role="img" aria-label="<?php echo esc_attr($meta[0] . ' daily, ' . $range_label); ?>">
-                            <?php foreach ($days as $day_key => $counts):
-                                $hc_value = (int) ($counts[$metric_key]['helpcenter'] ?? 0);
-                                $hck_value = (int) ($counts[$metric_key]['hck'] ?? 0);
-                                $hc_height = $maximum > 0 ? (int) round(($hc_value / $maximum) * 100) : 0;
-                                $hck_height = $maximum > 0 ? (int) round(($hck_value / $maximum) * 100) : 0;
-                                $date_object = new DateTimeImmutable($day_key, $timezone);
-                                $show_day = count($days) <= 14 || $date_object->format('N') === '1' || $day_key === $start_date || $day_key === $end_date;
-                            ?>
-                                <div class="hc-ap-day" title="<?php echo esc_attr($day_key . ' · HC ' . $hc_value . ' · HCK ' . $hck_value); ?>">
-                                    <div class="hc-ap-columns"><span class="hc-ap-bar hc-ap-hc" style="height:<?php echo $hc_height; ?>%"></span><span class="hc-ap-bar hc-ap-hck" style="height:<?php echo $hck_height; ?>%"></span></div>
-                                    <small><?php echo $show_day ? esc_html(wp_date('M j', $date_object->getTimestamp())) : ''; ?></small>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
+                        <?php if (!$hc_series_available && !$hck_series_available): ?>
+                            <div class="hc-ap-empty">Trend source is currently unavailable.</div>
+                        <?php else: ?>
+                            <div class="hc-ap-legend">
+                                <?php if ($hc_series_available): ?><span><i class="hc-ap-hc"></i> HelpCenter</span><?php endif; ?>
+                                <?php if ($hck_series_available): ?><span><i class="hc-ap-hck"></i> HCK</span><?php endif; ?>
+                            </div>
+                            <div class="hc-ap-bars" role="img" aria-label="<?php echo esc_attr($meta[0] . ' daily, ' . $range_label); ?>">
+                                <?php foreach ($days as $day_key => $counts):
+                                    $hc_value = (int) ($counts[$metric_key]['helpcenter'] ?? 0);
+                                    $hck_value = (int) ($counts[$metric_key]['hck'] ?? 0);
+                                    $hc_height = $maximum > 0 ? (int) round(($hc_value / $maximum) * 100) : 0;
+                                    $hck_height = $maximum > 0 ? (int) round(($hck_value / $maximum) * 100) : 0;
+                                    $date_object = new DateTimeImmutable($day_key, $timezone);
+                                    $show_day = count($days) <= 14 || $date_object->format('N') === '1' || $day_key === $start_date || $day_key === $end_date;
+                                ?>
+                                    <div class="hc-ap-day" title="<?php echo esc_attr($day_key . ' · HC ' . ($hc_series_available ? $hc_value : 'N/A') . ' · HCK ' . ($hck_series_available ? $hck_value : 'N/A')); ?>">
+                                        <div class="hc-ap-columns">
+                                            <?php if ($hc_series_available): ?><span class="hc-ap-bar hc-ap-hc" style="height:<?php echo $hc_height; ?>%"></span><?php endif; ?>
+                                            <?php if ($hck_series_available): ?><span class="hc-ap-bar hc-ap-hck" style="height:<?php echo $hck_height; ?>%"></span><?php endif; ?>
+                                        </div>
+                                        <small><?php echo $show_day ? esc_html(wp_date('M j', $date_object->getTimestamp())) : ''; ?></small>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
                     </section>
                 <?php endforeach; ?>
             </div>
