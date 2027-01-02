@@ -1,5 +1,15 @@
 ## 0.2.78 — Control Panel root routing, responsive Operations and filtered ticket history
 
+### Agent Overview and performance reporting
+- Add the same date-filtered reporting dashboard to the signed-in Agent Desk and authorised Control Panel agent profiles, with Today, This week, This month, single-day and custom-range filters.
+- Report handled tickets from retained public agent replies and resolutions from explicit HelpCenter close ownership or HCK status-change audit events.
+- Separate HelpCenter and HCK handled/resolved trends, first-response and resolution-time averages, current assignments, per-product capacity, HCK SLA overdue work and HelpCenter-to-HCK follow-ups attributed to the converting agent.
+- Add clickable recent ticket activity and preserve original HelpCenter/HCK ticket workspaces; current workload is a live snapshot and is not presented as historical workload.
+- Enforce self-only agent access, manager direct-report scope and administrator access to enabled support agents. Missing source data is shown as unavailable.
+- Remove generic last-activity/update timestamp fallbacks from the existing agent resolution trend counters and add regression coverage for permissions, attribution and date filters.
+
+
+
 ### Control Panel route and page recovery
 - Normalize the Control Panel route from its canonical request path, explicitly mapping /control-panel/ to Overview even when an old query variable or cache leaves a stale nested route value.
 - Preserve nested routes under a WordPress subdirectory installation by deriving the Control Panel base path from home_url().
