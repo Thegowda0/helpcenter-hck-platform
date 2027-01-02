@@ -358,7 +358,10 @@ hc_native_ops_check(
     && strpos($ops, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
     && strpos($ops, 'id="hcops-email-templates-panel"') !== false
-    && strpos($ops, 'location.hash') === false
+     strpos($ops, 'location.hash =') === false
+     && strpos($ops, 'hcops-legacy-fragment-cleanup-head') !== false
+     && strpos($ops, 'window.location.hash ||') !== false
+     && strpos($ops, "settings_section = 'email';") !== false
     && strpos($src['hck_emails'], "settings_section = 'email';") !== false
     && strpos($src['hck_emails'], "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false,
     'General Settings is a topic-based shared workspace and combined Email Templates is a Support Operations page'
@@ -432,6 +435,9 @@ hc_native_ops_check(
     && strpos($ops, 'hcops-navigation-readable-medium-screen') !== false
     && strpos($ops, '@media(min-width:781px) and (max-width:1050px)') !== false
     && strpos($ops, '@media(max-width:780px)') !== false
+     && strpos($ops, 'hcops-tablet-and-mobile-layout-final-v0278') !== false
+     && strpos($ops, '@media(max-width:1024px)') !== false
+     && strpos($ops, "matchMedia('(max-width:1024px)')") !== false
     && strpos($ops, '@media(max-width:430px)') !== false
     && strpos($ops, '.hcops-agent-admin-heading') !== false
     && strpos($ops, '@media(max-width:560px){.hcops-agent-admin-heading') !== false
