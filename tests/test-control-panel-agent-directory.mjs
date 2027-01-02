@@ -137,8 +137,10 @@ assert.match(teams, /public static function update_queue_participation\(/,
   'the existing queue state writer must be exposed as a reusable service');
 assert.match(teams, /self::set_queue_state\(/,
   'queue participation updates must go through the existing durable queue state writer');
-assert.match(teams, /const DB_VERSION = '1\.1\.0'/,
-  'queue audit schema migration is versioned and runs through the existing installer');
+assert.match(teams, /const DB_VERSION = '1\.2\.0'/,
+  'queue audit and deleted-account history schema migration is versioned and runs through the existing installer');
+assert.ok(teams.includes("hc_agent_account_history"),
+  'deleted support account history is installed as a separate table from the live queue and audit tables');
 assert.match(teams, /actor_name varchar\(191\)[\s\S]*actor_email varchar\(191\)[\s\S]*comment text/,
   'audit rows retain acting manager name, email and comment independently of the live account');
 assert.match(teams, /reason varchar\(2000\) NOT NULL DEFAULT ''/,
