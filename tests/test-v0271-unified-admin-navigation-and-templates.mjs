@@ -7,6 +7,7 @@ const root = 'helpcenter-hck-platform/';
 const plugin = read(root + 'helpcenter-hck-platform.php');
 const rewrite = read(root + 'helpcenter/class-hc-rewrite.php');
 const operations = read(root + 'helpcenter/admin/operations-console.php');
+const controlPanelShell = read(root + 'helpcenter/admin/control-panel.php');
 const helpcenterWrapper = read(root + 'helpcenter/admin/wrapper.php');
 const hckRewrite = read(root + 'hck-ticket/hck-rewrite.php');
 const hckLoader = read(root + 'hck-ticket/hck-loader.php');
@@ -43,13 +44,17 @@ assert.ok(plugin.slice(matcherStart, matcherEnd).trimEnd().endsWith("}\n}"), 'ro
 assert.ok(plugin.includes("set_query_var('hc_ops_section', $section_path)"));
 assert.ok(plugin.includes("$query->set('hc_ops_section', $section_path)"));
 
+// The Control Panel agent ticket history is routed by its own server-rendered shell.
+assert.ok(controlPanelShell.includes("$cp_segments[2] === 'tickets'"));
+assert.ok(controlPanelShell.includes('render_agent_ticket_history($cp_agent_id)'));
+
 // Primary, nested, and internal Support Operations navigation use clean paths, not hash tabs.
 for (const route of [
   '/support-operations/tickets/','/control-panel/','/control-panel/agent-directory/','/support-operations/workload/',
   '/support-operations/sla/','/support-operations/performance/team/',
   '/support-operations/performance/hck-csat/','/support-operations/configuration/ai/',
   '/support-operations/configuration/ably/','/support-operations/history/helpcenter/',
-  '/support-operations/history/hck/','/control-panel/agent-directory/123/tickets/','/support-operations/bot/','/support-operations/indexing/',
+  '/support-operations/history/hck/','/support-operations/bot/','/support-operations/indexing/',
   '/support-operations/training/','/support-operations/ai-analytics/','/support-operations/kb-health/',
   '/support-operations/quick-replies/','/support-operations/email-templates/','/support-operations/general/'
 ]) assert.ok(operations.includes(route), 'Missing Support Operations destination: ' + route);
