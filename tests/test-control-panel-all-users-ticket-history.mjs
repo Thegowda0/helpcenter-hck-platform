@@ -12,8 +12,9 @@ const operations = read('helpcenter-hck-platform/helpcenter/class-hc-operations-
 assert.match(rewrite, /control-panel-shell-[0-9]+/,
   'existing installations must refresh the Control Panel rewrite map after the route repair');
 assert.match(shell, /wp_parse_url\(home_url\('\/control-panel\/'\)[\s\S]*\$cp_request_path === \$cp_base_path[\s\S]*\$cp_route = ''/,
+  'the root Control Panel route must normalize to Overview using the canonical request path');
 assert.match(shell, /count\(\$cp_segments\) === 3[\s\S]*\$cp_segments\[2\] === 'tickets'[\s\S]*render_agent_ticket_history/,
-  'the root and nested Control Panel routes must be recovered from the canonical request path');
+  'nested agent ticket history must be a valid, separately rendered route');
 assert.match(shell, /HC_Control_Panel::render_overview\(\)[\s\S]*?The Control Panel service did not load/,
   'the Overview must show a clear fail-state instead of silently rendering an empty content area');
 assert.match(shell, /hcp-control-panel-typography-icons-final[\s\S]*?Font Awesome 7 Free/,
