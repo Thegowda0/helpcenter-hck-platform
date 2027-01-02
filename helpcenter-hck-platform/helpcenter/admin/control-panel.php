@@ -723,6 +723,11 @@ button,input{font:inherit}
 .hcp-app .hcp-role-table th,.hcp-app .hcp-previous-account-table th{font-size:11px!important}
 .hcp-app .hcp-agent-card,.hcp-app .hcp-surface,.hcp-app .hcp-form-card{min-width:0}
 .hcp-app .hcp-role-table-wrap,.hcp-app .hcp-previous-account-table-wrap{max-width:100%;overflow-x:auto}
+
+.hcp-app i.fa-solid::before,.hcp-app i.fa-solid::after{font-family:"Font Awesome 7 Free"!important;font-weight:900!important}
+.hcp-app i.fa-regular::before,.hcp-app i.fa-regular::after{font-family:"Font Awesome 7 Free"!important;font-weight:400!important}
+.hcp-app i.fa-brands::before,.hcp-app i.fa-brands::after{font-family:"Font Awesome 7 Brands"!important;font-weight:400!important}
+.hcp-app{--fa-style-family:"Font Awesome 7 Free";--fa-style:"Solid"}
 </style>
 <style id="hcp-control-panel-user-ticket-history">
 .hcp-wp-user-toolbar{display:grid;gap:14px;padding:16px 0;border-bottom:1px solid #e9edf4}
