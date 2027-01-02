@@ -318,10 +318,12 @@ hc_native_ops_check(
     && strpos($ops, 'data-ops-panel="indexing"') !== false
     && strpos($ops, 'data-ops-panel="training"') !== false
     && strpos($ops, 'data-ops-panel="ai-analytics"') !== false
-    && strpos($ops, 'data-ops-panel="agent-details"') !== false
+    && strpos($ops, 'data-ops-panel="agent-details"') === false
     && strpos($ops, "var aiMap={bot:") === false
-    && strpos($ops, "var aiDeepMap=") === false,
-    'Bot customization, indexing, training, AI analytics and Agent details are separate first-class Operations panels'
+    && strpos($ops, "var aiDeepMap=") === false
+    && strpos($ops, "wp_safe_redirect(home_url('/control-panel/agent-directory/'));") !== false
+    && strpos($ops, 'Agent Directory &amp; Profiles') !== false,
+    'Bot customization, indexing, training and AI analytics remain first-class Operations panels while agent profiles use the canonical Control Panel directory'
 );
 hc_native_ops_check(
     strpos($ops, 'function relocateAiWorkspaces()') !== false
@@ -401,10 +403,12 @@ hc_native_ops_check(
     && strpos($ops, 'hcops-chart-volume') !== false
     && strpos($ops, 'hcops-chart-status') !== false
     && strpos($ops, 'hcops-chart-priority') !== false
-    && strpos($ops, 'hcops-agent-detail-search') !== false
+    && strpos($ops, 'data-agent-directory-url=') !== false
+    && strpos($ops, 'function agentProfileUrl(agentId)') !== false
+    && strpos($ops, 'View full profile') !== false
     && strpos($ops, 'renderDashboardCharts(snapshot.charts||{})') !== false
     && strpos($src['helpcenter_wrapper'], "target=\"_blank\" rel=\"noopener noreferrer\"") !== false,
-    'Support Operations adds demand/status/priority analytics, agent detail search, aligned workspace icons and separate-tab admin navigation'
+    'Support Operations adds demand/status/priority analytics, links agent profiles to the Control Panel, aligns workspace icons and preserves separate-tab admin navigation'
 );
 hc_native_ops_check(
     strpos($ops, '.hcops-nav-label') !== false
@@ -412,8 +416,10 @@ hc_native_ops_check(
     && strpos($ops, '@media(min-width:781px) and (max-width:1050px)') !== false
     && strpos($ops, '@media(max-width:780px)') !== false
     && strpos($ops, '@media(max-width:430px)') !== false
-    && strpos($ops, '.hcops-agent-detail-kpis') !== false,
-    'Operations navigation, agent details and workspace controls have dedicated responsive layout refinements'
+    && strpos($ops, '.hcops-agent-admin-heading') !== false
+    && strpos($ops, '@media(max-width:560px){.hcops-agent-admin-heading') !== false
+    && strpos($ops, '.hcops-agent-detail-kpis') === false,
+    'Operations navigation, agent-administration profile links and workspace controls have dedicated responsive layout refinements without a duplicate Agent Details panel'
 );
 
 echo "All native Support Operations configuration relocation checks passed.\n";
