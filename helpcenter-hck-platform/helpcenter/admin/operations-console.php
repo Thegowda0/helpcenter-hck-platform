@@ -2044,6 +2044,11 @@ body.hcops-body{font-family:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe
 .hcops-app i.fa-brands{font-family:"Font Awesome 7 Brands"!important;font-weight:400!important;font-style:normal!important;display:inline-block;line-height:1;vertical-align:middle}
 .hcops-app button,.hcops-app input,.hcops-app select,.hcops-app textarea{font-size:13px}
 .hcops-app .hcops-card p,.hcops-app .hcops-kpi small,.hcops-app .hcops-empty{font-size:12px;line-height:1.55}
+
+.hcops-app i.fa-solid::before,.hcops-app i.fa-solid::after{font-family:"Font Awesome 7 Free"!important;font-weight:900!important}
+.hcops-app i.fa-regular::before,.hcops-app i.fa-regular::after{font-family:"Font Awesome 7 Free"!important;font-weight:400!important}
+.hcops-app i.fa-brands::before,.hcops-app i.fa-brands::after{font-family:"Font Awesome 7 Brands"!important;font-weight:400!important}
+.hcops-app{--fa-style-family:"Font Awesome 7 Free";--fa-style:"Solid"}
 </style>
 </body>
 </html>
