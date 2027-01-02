@@ -25,25 +25,26 @@ if (!current_user_can('manage_options') && !$cp_is_manager) {
 nocache_headers();
 
 $cp_route = trim((string) get_query_var('hc_control_panel_route'), '/');
-// Recover the canonical path when a host cache or stale rewrite map drops the
-// custom query variable. This is a read-only route fallback; mutations remain
-// standard nonce-protected POST requests.
-if ($cp_route === '' && !empty($_SERVER['REQUEST_URI'])) {
-    $cp_request_path = (string) wp_parse_url(wp_unslash($_SERVER['REQUEST_URI']), PHP_URL_PATH);
-    $cp_home_path = untrailingslashit((string) wp_parse_url(home_url('/'), PHP_URL_PATH));
-    if ($cp_home_path !== '' && strpos($cp_request_path, $cp_home_path . '/') === 0) {
-        $cp_request_path = substr($cp_request_path, strlen($cp_home_path));
-    }
-    $cp_request_path = trim($cp_request_path, '/');
-    if (strpos($cp_request_path, 'control-panel/') === 0) {
-        $cp_route = substr($cp_request_path, strlen('control-panel/'));
-    }
+// Resolve the route from the canonical public path whenever this request is
+// inside the Control Panel. This explicitly treats /control-panel/ as Overview
+// even if an old rewrite rule or a cache leaves a stale custom query variable.
+$cp_request_path = untrailingslashit((string) wp_parse_url(wp_unslash($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH));
+$cp_base_path = untrailingslashit((string) wp_parse_url(home_url('/control-panel/'), PHP_URL_PATH));
+if ($cp_base_path !== '' && $cp_request_path === $cp_base_path) {
+    $cp_route = '';
+} elseif ($cp_base_path !== '' && strpos($cp_request_path, $cp_base_path . '/') === 0) {
+    $cp_route = trim(substr($cp_request_path, strlen($cp_base_path)), '/');
+}
+// Query-variable-only fallback for installations with a custom front controller.
+if ($cp_route === '' && $cp_base_path === '' && !empty($_GET['hc_control_panel_route'])) {
+    $cp_route = trim(sanitize_text_field(wp_unslash($_GET['hc_control_panel_route'])), '/');
 }
 $cp_segments = $cp_route === '' ? array() : array_values(array_filter(array_map('sanitize_title', explode('/', $cp_route))));
 $cp_section = $cp_segments[0] ?? 'overview';
 $cp_subsection = $cp_segments[1] ?? '';
 $cp_agent_id = 0;
 $cp_manager_id = 0;
+$cp_agent_ticket_history = false;
 
 $cp_url = static function ($path = '') {
     $path = trim((string) $path, '/');
@@ -99,7 +100,11 @@ if ($cp_valid && $cp_section === 'settings') {
     }
 }
 if ($cp_valid && $cp_section === 'agent-directory') {
-    if (count($cp_segments) === 2 && ctype_digit($cp_subsection)) {
+    if (count($cp_segments) === 3 && ctype_digit($cp_subsection) && $cp_segments[2] === 'tickets') {
+        $cp_agent_id = absint($cp_subsection);
+        $cp_agent_ticket_history = true;
+        if (!$cp_agent_id) $cp_valid = false;
+    } elseif (count($cp_segments) === 2 && ctype_digit($cp_subsection)) {
         $cp_agent_id = absint($cp_subsection);
         if (!$cp_agent_id) $cp_valid = false;
     } elseif (count($cp_segments) !== 1) {
@@ -134,7 +139,10 @@ if ($cp_valid && $cp_section === 'create-account') $cp_phase = 6;
 if ($cp_valid && $cp_section === 'agent-directory') {
     $cp_phase = 3;
     $cp_context = 'AGENT DIRECTORY';
-    if ($cp_agent_id) {
+    if ($cp_agent_ticket_history) {
+        $cp_title = 'Agent Ticket History';
+        $cp_description = 'Search and filter all retained HelpCenter and HCK tickets handled by this agent.';
+    } elseif ($cp_agent_id) {
         $cp_title = 'Agent Profile';
         $cp_description = 'Operational profile, product workload, manager, availability and queue participation.';
     }
@@ -768,6 +776,30 @@ button,input{font:inherit}
  .hcp-agent-ticket-history .hcp-agent-performance-heading{align-items:flex-start;flex-direction:column}
 }
 </style>
+<style id="hcp-control-panel-tablet-layout-final-v0278">
+@media(max-width:1024px){
+ html,body{width:100%;max-width:100%;overflow-x:hidden}
+ .hcp-app{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;min-width:0!important}
+ .hcp-sidebar{display:none!important}
+ .hcp-mobile-nav{display:block!important}
+ .hcp-main{width:100%!important;max-width:100%!important;min-width:0!important;padding:0 16px 26px!important}
+ .hcp-topbar{min-height:66px!important;margin-bottom:18px!important;gap:10px!important;flex-wrap:wrap!important}
+ .hcp-topbar-left{min-width:0!important;flex:1 1 auto!important}
+ .hcp-topbar-actions{min-width:0!important;max-width:100%!important}
+ .hcp-search{width:min(280px,42vw)!important;max-width:100%!important}
+ .hcp-content,.hcp-content-intro,.hcp-surface,.hcp-form-card{min-width:0!important;max-width:100%!important}
+ .hcp-role-table-wrap,.hcp-previous-account-table-wrap,.hcp-profile-history-table-wrap{max-width:100%!important;overflow-x:auto!important}
+}
+@media(max-width:640px){
+ .hcp-main{padding:0 11px 22px!important}
+ .hcp-topbar{margin-right:-11px!important;margin-left:-11px!important;padding:8px 11px!important}
+ .hcp-topbar-left{flex:1 1 100%!important}
+ .hcp-topbar-actions{width:100%!important;justify-content:flex-end!important}
+ .hcp-search{width:100%!important}
+ .hcp-content-intro h2{font-size:20px!important}
+ .hcp-agent-history-filter-form{grid-template-columns:minmax(0,1fr)!important}
+}
+</style>
 </head>
 <body>
 <div class="hcp-app">
@@ -850,8 +882,16 @@ button,input{font:inherit}
             <div class="hcp-content-intro"><div><span class="hcp-kicker">WORDPRESS USER MANAGEMENT</span><h2>Users & Roles</h2><p>Manage dedicated Support Agent and Support Manager WordPress roles without changing administrator accounts or creating duplicate staff records.</p></div></div>
             <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_users_and_roles(); } ?>
         <?php elseif ($cp_section === 'agent-directory'): ?>
-            <div class="hcp-content-intro"><div><span class="hcp-kicker"><?php echo esc_html($cp_agent_id ? 'AGENT PROFILE' : 'STAFF OPERATIONS'); ?></span><h2><?php echo $cp_agent_id ? 'Agent Profile' : 'Agent Directory'; ?></h2><p><?php echo $cp_agent_id ? 'Manage this agent using separate HelpCenter and HCK controls.' : 'Search staff, review separate product workloads, manage queue participation and open an individual agent profile.'; ?></p></div></div>
-            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_agent_directory($cp_agent_id); } ?>
+            <div class="hcp-content-intro"><div><span class="hcp-kicker"><?php echo esc_html($cp_agent_ticket_history ? 'AGENT TICKET HISTORY' : ($cp_agent_id ? 'AGENT PROFILE' : 'STAFF OPERATIONS')); ?></span><h2><?php echo esc_html($cp_title); ?></h2><p><?php echo esc_html($cp_agent_ticket_history ? 'View and filter the tickets this agent has handled, without crowding the operational profile.' : ($cp_agent_id ? 'Manage this agent using separate HelpCenter and HCK controls.' : 'Search staff, review separate product workloads, manage queue participation and open an individual agent profile.')); ?></p></div></div>
+            <?php
+                if (class_exists('HC_Control_Panel')) {
+                    if ($cp_agent_ticket_history && method_exists('HC_Control_Panel', 'render_agent_ticket_history')) {
+                        HC_Control_Panel::render_agent_ticket_history($cp_agent_id);
+                    } else {
+                        HC_Control_Panel::render_agent_directory($cp_agent_id);
+                    }
+                }
+            ?>
         <?php elseif ($cp_section === 'teams-and-management'): ?>
             <div class="hcp-content-intro">
                 <div><span class="hcp-kicker">TEAM OPERATIONS</span><h2><?php echo esc_html($cp_title); ?></h2><p><?php echo esc_html($cp_description); ?> Managers see only their own team; administrators can review all teams.</p></div>
@@ -903,7 +943,7 @@ button,input{font:inherit}
     </div>
 </main>
 </div>
-<?php if ($cp_valid && $cp_section === 'agent-directory'): ?>
+<?php if ($cp_valid && $cp_section === 'agent-directory' && !$cp_agent_ticket_history): ?>
 <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script>
 <script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
 <script>
