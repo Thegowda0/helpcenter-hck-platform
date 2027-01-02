@@ -49,7 +49,7 @@ for (const route of [
   '/support-operations/sla/','/support-operations/performance/team/',
   '/support-operations/performance/hck-csat/','/support-operations/configuration/ai/',
   '/support-operations/configuration/ably/','/support-operations/history/helpcenter/',
-  '/support-operations/history/hck/','/support-operations/bot/','/support-operations/indexing/',
+  '/support-operations/history/hck/','/control-panel/agent-directory/123/tickets/','/support-operations/bot/','/support-operations/indexing/',
   '/support-operations/training/','/support-operations/ai-analytics/','/support-operations/kb-health/',
   '/support-operations/quick-replies/','/support-operations/email-templates/','/support-operations/general/'
 ]) assert.ok(operations.includes(route), 'Missing Support Operations destination: ' + route);
