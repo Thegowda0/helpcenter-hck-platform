@@ -12,6 +12,7 @@ const emailPage = read(root + 'hck-ticket/admin/operations/email-templates-hck.p
 const ai = read(root + 'helpcenter/admin/operations/config-ai-knowledgebase.php');
 const agents = read(root + 'helpcenter/admin/operations/agents-manager.php');
 const operations = read(root + 'helpcenter/admin/operations-console.php');
+const controlPanel = read(root + 'helpcenter/admin/control-panel.php');
 const agentPortal = read(root + 'helpcenter/class-hc-agent-portal.php');
 const aiFrontend = read(root + 'helpcenter/class-hc-ai.php');
 const productionUpgrades = read(root + 'helpcenter/class-hc-production-upgrades.php');
@@ -96,8 +97,10 @@ assert.ok(agents.includes('id="hc-agent-directory-search"'));
 assert.ok(agents.includes('hc-agent-directory-filters'));
 assert.ok(agents.includes('hc-agent-menu-portal'));
 assert.ok(agents.includes('data-agent-capacity='));
-assert.ok(operations.includes('hcops-agent-profile-avatar'));
-assert.ok(operations.includes('border-radius:50%'));
+assert.ok(!operations.includes('hcops-agent-profile-avatar'),
+  'Support Operations no longer includes the duplicate Agent Details profile style');
+assert.ok(controlPanel.includes('.hcp-agent-avatar') && controlPanel.includes('border-radius:50%'),
+  'the canonical Control Panel directory retains the rounded profile avatar');
 assert.ok(!operations.includes('data-agent-capacity='));
 assert.ok(!operations.includes('data-capacity-save'));
 
@@ -106,7 +109,7 @@ assert.ok(operations.includes('.hcops-quick-reply-row-actions{opacity:0'));
 assert.ok(operations.includes('.hcops-quick-reply-row:hover .hcops-quick-reply-row-actions'));
 assert.ok(operations.includes('@media(hover:none){.hcops-quick-reply-row-actions{opacity:1}}'));
 
-// Workload, Agent Details and KB Health cards have icons; no-findings is not a blank card.
+// Workload and KB Health cards retain their icons; no-findings is not a blank card.
 assert.ok(operations.includes('hcops-kpi-icon-fallback-v0268'));
 assert.ok(operations.includes('data-kpi="unassigned"'));
 assert.ok(operations.includes('fa-inbox'));
